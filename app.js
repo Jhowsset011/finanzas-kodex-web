@@ -1771,7 +1771,7 @@ function bindAll() {
   const refresh = () => {
     if (currentView === 'dashboard') loadDashboard();
     else { resetSaleForm(); loadRecent(); }
-    toast('Actualizado.');
+    toast('Recargado.');
   };
   $('btn-refresh-sources').onclick = refresh;
   $('btn-refresh-all').onclick = refresh;
@@ -1786,7 +1786,6 @@ function bindAll() {
     openModal('modal-ad-back');
   };
   $('btn-reg-publicidad').onclick = openAd;
-  $('btn-consultar-meta').onclick = openAd;
   $('ad-cancel').onclick = () => closeModal('modal-ad-back');
   $('ad-save').onclick = saveAd;
 
