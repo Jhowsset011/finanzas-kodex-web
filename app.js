@@ -672,7 +672,7 @@ function saleCardHTML(s, opts) {
         ((opts.batchCount || 1) > 1 ? '<span class="batch-badge">Venta múltiple · ' + opts.batchCount + ' productos</span>' : '') +
         ((!isOwner() && s.paid) ? '<span class="paid-badge">Pagado ✓</span>' : '') +
         '<div class="sale-links">' +
-          (lockedForMe([s]) ? '<span class="locked-note">🔒 Solo el dueño la cambia</span>' :
+          (lockedForMe([s]) ? '' :
             '<button class="link-dim" data-edit="' + s.id + '">Editar</button>' +
             '<button class="link-dim" data-del="' + s.id + '">Eliminar</button>') +
           '<button class="link-dim" data-factura="' + s.id + '">Factura</button>' +
@@ -750,7 +750,7 @@ function batchCardHTML(group) {
         editedBadge +
         ((!isOwner() && paidAll) ? '<span class="paid-badge">Pagado ✓</span>' : '') +
         '<div class="sale-links">' +
-          (lockedForMe(group.map(g => g.s)) ? '<span class="locked-note">🔒 Solo el dueño la cambia</span>' :
+          (lockedForMe(group.map(g => g.s)) ? '' :
             '<button class="link-dim" data-edit="' + first.id + '">Editar</button>' +
             '<button class="link-dim" data-del="' + first.id + '">Eliminar</button>') +
           '<button class="link-dim" data-factura="' + first.id + '">Factura</button>' +
