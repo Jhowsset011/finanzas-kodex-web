@@ -242,6 +242,7 @@ async function enterApp() {
   document.querySelectorAll('#btn-refresh-sources, #btn-refresh-all').forEach(b =>
     b.classList.toggle('hidden', !isOwner()));
   $('card-ad-days').classList.toggle('hidden', !isOwner());
+  $('card-payouts').classList.toggle('hidden', !isOwner());
   $('card-sources').classList.toggle('hidden', !isOwner());
   $('seller-filter-wrap').classList.toggle('hidden', !isOwner());
   $('paid-filter-pills').classList.toggle('hidden', isOwner());
@@ -1200,7 +1201,7 @@ async function loadDashboard() {
     renderChart();
     renderTopProducts();
     renderAnalysis();
-    if (isOwner()) { renderAdDays(); }
+    if (isOwner()) { renderAdDays(); renderPayouts(); }
     renderHistory();
     syncPaidPills();
   } catch (err) {
@@ -1443,6 +1444,101 @@ function renderHistory() {
   }
   const adMap = isOwner() ? adPortionMap() : {};
   renderSaleCards(box, shown.map(s => ({ s, adP: adMap[s.sale_date] || 0 })));
+}
+
+/* ================= Pagos a vendedores (solo dueño) ================= */
+/* Por vendedor: su 50% del período, lo pagado y lo que se le debe. Las ventas con costo
+   pendiente no se pagan desde aquí (no se sabe cuánto es); un lote con alguna fila
+   pendiente queda fuera completo, para no pagarlo a medias. */
+function payoutGroups() {
+  const pendBatch = new Set(dashSales.filter(s => s.batch_id && costPending(s)).map(s => s.batch_id));
+  const by = {};
+  dashSales.forEach(s => {
+    if (s.seller_id === profile.id) return;          // tus propias ventas no se le pagan a nadie
+    const g = by[s.seller_id] || (by[s.seller_id] = { id: s.seller_id, n: 0, share: 0, paid: 0, owed: 0, pend: 0, payIds: [] });
+    g.n++;
+    const blocked = costPending(s) || (s.batch_id && pendBatch.has(s.batch_id));
+    if (costPending(s)) { if (!s.paid) g.pend++; return; }
+    const half = marginOf(s) / 2;
+    g.share += half;
+    if (s.paid) g.paid += half;
+    else { g.owed += half; if (!blocked) g.payIds.push(Number(s.id)); }
+  });
+  return Object.values(by).sort((a, b) => b.owed - a.owed);
+}
+
+function renderPayouts() {
+  const tb = $('payouts-table').querySelector('tbody');
+  $('payouts-tag').textContent = periodTagText();
+  const groups = payoutGroups();
+  if (!groups.length) { tb.innerHTML = '<tr><td colspan="6" class="empty">Sin ventas de vendedores en el período.</td></tr>'; return; }
+  tb.innerHTML = groups.map(g => {
+    const seller = sellerById(g.id);
+    return '<tr><td><div style="font-weight:700">' + esc(seller ? seller.name : 'Vendedor') + '</div>' +
+      (g.pend ? '<div class="sub pend-sub">' + g.pend + (g.pend === 1 ? ' venta pendiente' : ' ventas pendientes') + ' de costo</div>' : '') + '</td>' +
+      '<td class="num">' + g.n + '</td>' +
+      '<td class="num">' + fmtMoney(g.share) + '</td>' +
+      '<td class="num green">' + fmtMoney(g.paid) + '</td>' +
+      '<td class="num" style="font-weight:750">' + fmtMoney(g.owed) + '</td>' +
+      '<td class="num">' + (g.payIds.length
+        ? '<button class="paid-btn paid-off" data-payall="' + esc(g.id) + '">Marcar todo pagado</button>'
+        : '<span class="muted">Al día</span>') + '</td></tr>';
+  }).join('');
+  tb.querySelectorAll('[data-payall]').forEach(b => b.onclick = () => askPayAll(b.dataset.payall));
+}
+
+let payAllIds = [];
+function ensurePayModal() {
+  let back = $('modal-pay-back');
+  if (back) return back;
+  back = document.createElement('div');
+  back.id = 'modal-pay-back';
+  back.className = 'modal-back hidden';
+  back.innerHTML =
+    '<div class="modal"><h2>Marcar como pagado</h2>' +
+    '<p class="card-sub" id="pay-text" style="margin-bottom:6px"></p>' +
+    '<p id="pay-error" class="error hidden"></p>' +
+    '<div class="btn-row"><button class="btn btn-secondary" id="pay-cancel">Cancelar</button>' +
+    '<button class="btn btn-primary" id="pay-confirm">Marcar pagado</button></div></div>';
+  document.body.appendChild(back);
+  back.addEventListener('click', e => { if (e.target === back) closeModal('modal-pay-back'); });
+  $('pay-cancel').onclick = () => closeModal('modal-pay-back');
+  $('pay-confirm').onclick = confirmPayAll;
+  return back;
+}
+
+function askPayAll(sellerId) {
+  const g = payoutGroups().find(x => String(x.id) === String(sellerId));
+  if (!g || !g.payIds.length) return;
+  payAllIds = g.payIds;
+  const seller = sellerById(sellerId);
+  ensurePayModal();
+  $('pay-error').classList.add('hidden');
+  $('pay-text').textContent = '¿Marcar ' + g.payIds.length + (g.payIds.length === 1 ? ' venta' : ' ventas') + ' de ' +
+    (seller ? seller.name : 'este vendedor') + (g.payIds.length === 1 ? ' como pagada (' : ' como pagadas (') + fmtMoney(g.owed) + ')? ' +
+    'Período: ' + periodTagText() + '.' + (g.pend ? ' Las ventas con costo pendiente no se incluyen.' : '');
+  openModal('modal-pay-back');
+}
+
+async function confirmPayAll() {
+  if (!payAllIds.length) return;
+  const btn = $('pay-confirm');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  try {
+    for (let i = 0; i < payAllIds.length; i += 200) {
+      const { error } = await sb.from('sales').update({ paid: true }).in('id', payAllIds.slice(i, i + 200));
+      if (error) throw error;
+    }
+    closeModal('modal-pay-back');
+    toast(payAllIds.length + (payAllIds.length === 1 ? ' venta marcada' : ' ventas marcadas') + ' como pagadas.');
+    payAllIds = [];
+  } catch (err) {
+    $('pay-error').textContent = dbError(err, 'No se pudo marcar como pagado. Revisa el panel: algunas ventas pueden haberse marcado.');
+    $('pay-error').classList.remove('hidden');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Marcar pagado';
+    loadDashboard();
+  }
 }
 
 /* ================= Exportar (CSV) ================= */
