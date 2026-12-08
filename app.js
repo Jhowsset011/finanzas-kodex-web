@@ -319,9 +319,6 @@ function bindItemBlock(block) {
     results.querySelectorAll('.ac-item').forEach(o =>
       o.onclick = () => { selectBlockProduct(block, o.dataset.id); results.classList.add('hidden'); search.value = ''; });
   });
-  document.addEventListener('click', e => {
-    if (!results.contains(e.target) && e.target !== search) results.classList.add('hidden');
-  });
   sel.addEventListener('change', () => selectBlockProduct(block, sel.value || null));
   [qty, cost, price].forEach(el => el.addEventListener('input', updateSummary));
   const rm = block.querySelector('.item-remove');
@@ -378,6 +375,13 @@ function addItemBlock() {
 
 function bindSaleForm() {
   bindItemBlock(itemBlocks()[0]);
+  // un solo vigilante para todo el formulario: cierra las sugerencias al tocar fuera
+  document.addEventListener('click', e => {
+    itemBlocks().forEach(b => {
+      const { search, results } = blockParts(b);
+      if (!results.contains(e.target) && e.target !== search) results.classList.add('hidden');
+    });
+  });
   $('sale-ship').addEventListener('input', updateSummary);
   const helpInput = $('sale-help');
   if (helpInput) helpInput.addEventListener('input', updateSummary);
