@@ -319,7 +319,7 @@ function selectBlockProduct(block, id) {
 
 function renumberItems() {
   const blocks = itemBlocks();
-  // el costo Omega solo lo puede cambiar el dueño; el vendedor lo ve pero no lo escribe
+  // el costo solo lo puede cambiar el dueño; el vendedor lo ve pero no lo escribe
   blocks.forEach(b => {
     const c = b.querySelector('.item-cost');
     c.readOnly = !isOwner();
@@ -346,7 +346,7 @@ function addItemBlock() {
     '<option value="">Selecciona un producto</option></select></label>' +
     '<div class="row3">' +
     '<label class="field"><span>Cantidad</span><input type="number" class="item-qty" value="1" min="1" step="1" inputmode="numeric"></label>' +
-    '<label class="field"><span>Costo Omega (RD$)</span><input type="number" class="item-cost" placeholder="Pendiente" min="0" step="0.01" inputmode="decimal"></label>' +
+    '<label class="field"><span>Costo (RD$)</span><input type="number" class="item-cost" placeholder="Pendiente" min="0" step="0.01" inputmode="decimal"></label>' +
     '<label class="field"><span>Precio de venta (RD$)</span><input type="number" class="item-price" placeholder="0.00" min="0" step="1" inputmode="decimal"></label>' +
     '</div>';
   $('sale-items').appendChild(block);
