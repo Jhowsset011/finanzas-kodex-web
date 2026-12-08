@@ -166,13 +166,28 @@ async function handleLogin(e) {
     profile = prof;
     await enterApp();
   } catch (err) {
-    errBox.textContent = err.message === 'profile-missing'
-      ? 'Tu cuenta no tiene un perfil asignado. Habla con Jhowsse.'
-      : 'Usuario o contraseña incorrectos.';
+    errBox.textContent = loginErrorText(err);
     errBox.classList.remove('hidden');
   } finally {
     btn.disabled = false; btn.textContent = 'Entrar';
   }
+}
+
+/* Mensaje del login según el motivo. Nunca dice si el usuario existe: credenciales
+   malas (o correo sin confirmar) dan siempre el mismo texto. */
+function loginErrorText(err) {
+  const m = String((err && err.message) || '');
+  const status = Number(err && err.status) || 0;
+  const code = String((err && err.code) || '');
+  if (m === 'profile-missing') return 'Tu cuenta no tiene un perfil asignado. Habla con Jhowsse.';
+  if (status === 429 || /rate.?limit|too many/i.test(m + ' ' + code))
+    return 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+  if (!navigator.onLine || /Failed to fetch|NetworkError|Load failed|network/i.test(m) ||
+      (err && err.name === 'AuthRetryableFetchError') || status >= 500)
+    return 'Sin conexión. Revisa tu internet e inténtalo de nuevo.';
+  if (status === 400 || /invalid.*credentials|email not confirmed/i.test(m + ' ' + code))
+    return 'Usuario o contraseña incorrectos.';
+  return 'No se pudo entrar. Inténtalo de nuevo en un momento.';
 }
 
 async function restoreSession() {
