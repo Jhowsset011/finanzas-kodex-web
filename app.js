@@ -127,6 +127,13 @@ const saleMargin = (s, cost) => {
 };
 
 const productById = id => productsCache.find(p => String(p.id) === String(id));
+/* Costo de una venta: el guardado ese día (unit_cost_dop); si no tiene, el del catálogo.
+   Así las ganancias viejas no cambian cuando cambia el costo en el catálogo. */
+const costOf = s => {
+  if (s && s.unit_cost_dop != null && s.unit_cost_dop !== '') return Number(s.unit_cost_dop) || 0;
+  const p = s ? productById(s.product_id) : null;
+  return p ? Number(p.cost_dop) || 0 : 0;
+};
 const sellerById = id => sellersCache.find(s => s.id === id);
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -306,12 +313,18 @@ function selectBlockProduct(block, id) {
   const { sel, cost } = blockParts(block);
   sel.value = p ? String(p.id) : '';
   cost.value = p ? (p.cost_dop === 0 ? '' : Number(p.cost_dop)) : '';
-  cost.placeholder = p ? (p.cost_dop === 0 ? 'Pendiente — escríbelo' : '') : 'Pendiente';
+  cost.placeholder = p ? (p.cost_dop === 0 ? (isOwner() ? 'Pendiente — escríbelo' : 'Pendiente') : '') : 'Pendiente';
   updateSummary();
 }
 
 function renumberItems() {
   const blocks = itemBlocks();
+  // el costo Omega solo lo puede cambiar el dueño; el vendedor lo ve pero no lo escribe
+  blocks.forEach(b => {
+    const c = b.querySelector('.item-cost');
+    c.readOnly = !isOwner();
+    c.title = isOwner() ? '' : 'El costo lo pone el dueño';
+  });
   blocks.forEach((b, i) => {
     b.querySelector('.item-title').textContent = 'Producto ' + (i + 1);
     const rm = b.querySelector('.item-remove');
@@ -463,6 +476,7 @@ async function saveSale() {
           quantity: items[i].qty,
           unit_sale_price_dop: items[i].price,
           shipping_cost_dop: i === 0 ? common.ship : 0,
+          unit_cost_dop: items[i].cost > 0 ? items[i].cost : null,
           sale_date: common.date,
           description: common.desc,
         };
@@ -505,6 +519,7 @@ async function saveSale() {
       quantity: it.qty,
       unit_sale_price_dop: it.price,
       shipping_cost_dop: common.ship,
+      unit_cost_dop: it.cost > 0 ? it.cost : null,
       sale_date: common.date,
       description: common.desc,
     };
@@ -549,6 +564,7 @@ async function saveSale() {
     unit_sale_price_dop: it.price,
     shipping_cost_dop: i === 0 ? common.ship : 0,
     shipping_help_dop: i === 0 ? common.help : 0,
+    unit_cost_dop: it.cost > 0 ? it.cost : null,
     formula_version: 2,
     sale_date: common.date,
     description: common.desc,
@@ -580,7 +596,7 @@ function editSale(id) {
   const first = blockParts(itemBlocks()[0]);
   const p = productById(s.product_id);
   first.sel.value = p ? String(p.id) : '';
-  const cost = p ? Number(p.cost_dop) : 0;
+  const cost = costOf(s);
   first.qty.value = s.quantity;
   first.cost.value = cost === 0 ? '' : cost;
   first.price.value = s.unit_sale_price_dop;
@@ -625,9 +641,8 @@ function batchCountsOf(rows) {
 function saleCardHTML(s, opts) {
   const p = productById(s.product_id);
   const bp = badgeParts(s.sale_date);
-  const cost = p ? Number(p.cost_dop) : 0;
   const venta = (Number(s.quantity) || 0) * (Number(s.unit_sale_price_dop) || 0);
-  const margin = saleMargin(s, cost);
+  const margin = saleMargin(s, costOf(s));
   const seller = sellerById(s.seller_id);
   const editedBadge = (() => {
     if (!s.edited_by_seller_id || s.edited_by_seller_id === s.seller_id) return '';
@@ -704,9 +719,8 @@ function batchCardHTML(group) {
   let venta = 0, margin = 0, ad = 0;
   group.forEach(({ s, adP }) => {
     const p = productById(s.product_id);
-    const cost = p ? Number(p.cost_dop) : 0;
     venta += (Number(s.quantity) || 0) * (Number(s.unit_sale_price_dop) || 0);
-    margin += saleMargin(s, cost);
+    margin += saleMargin(s, costOf(s));
     ad += adP || 0;
   });
   const seller = sellerById(first.seller_id);
@@ -841,7 +855,7 @@ function editBatch(rows) {
     const b = blockParts(itemBlocks()[i]);
     const p = productById(r.product_id);
     b.sel.value = p ? String(p.id) : '';
-    const cost = p ? Number(p.cost_dop) : 0;
+    const cost = costOf(r);
     b.qty.value = r.quantity;
     b.cost.value = cost === 0 ? '' : cost;
     b.price.value = r.unit_sale_price_dop;
@@ -1194,7 +1208,7 @@ function renderStats() {
   if (isOwner()) {
     const costo = dashSales.reduce((a, s) => {
       const p = productById(s.product_id);
-      return a + (Number(s.quantity) || 0) * (p ? Number(p.cost_dop) : 0);
+      return a + (Number(s.quantity) || 0) * costOf(s);
     }, 0);
     const envios = dashSales.reduce((a, s) => a + (Number(s.shipping_cost_dop) || 0), 0);
     const adMap = adPortionMap();
@@ -1204,7 +1218,7 @@ function renderStats() {
     let net = 0;
     dashSales.forEach(s => {
       const p = productById(s.product_id);
-      const m = saleMargin(s, p ? Number(p.cost_dop) : 0);
+      const m = saleMargin(s, costOf(s));
       // ad spend is deducted ONLY from the owner's own sales
       net += s.seller_id === profile.id ? m - (adMap[s.sale_date] || 0) : m / 2;
     });
@@ -1220,7 +1234,7 @@ function renderStats() {
     let share = 0, sharePaid = 0, shareUnpaid = 0;
     dashSales.forEach(s => {
       const p = productById(s.product_id);
-      const half = saleMargin(s, p ? Number(p.cost_dop) : 0) / 2;
+      const half = saleMargin(s, costOf(s)) / 2;
       share += half;
       if (s.paid) sharePaid += half; else shareUnpaid += half;
     });
@@ -1243,7 +1257,7 @@ function statHTML(label, value, sub, cls) {
    seller view -> margin/2 */
 function saleNetOf(s, adMap) {
   const p = productById(s.product_id);
-  const m = saleMargin(s, p ? Number(p.cost_dop) : 0);
+  const m = saleMargin(s, costOf(s));
   if (isOwner()) return s.seller_id === profile.id ? m - (adMap[s.sale_date] || 0) : m / 2;
   return m / 2;
 }
@@ -1350,7 +1364,7 @@ function renderAnalysis() {
     };
     const qty = Number(s.quantity) || 0;
     const ing = qty * (Number(s.unit_sale_price_dop) || 0);
-    const m = saleMargin(s, p ? Number(p.cost_dop) : 0);
+    const m = saleMargin(s, costOf(s));
     let net;
     if (isOwner()) {
       // ad spend is deducted ONLY from the owner's own sales

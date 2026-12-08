@@ -107,6 +107,7 @@ h1.title { font-size: 44px; font-weight: 800; letter-spacing: -1px; line-height:
   outline: none; border-color: var(--green);
 }
 .field input::placeholder, .field textarea::placeholder { color: var(--text-faint); }
+.field input[readonly] { opacity: .6; cursor: not-allowed; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .row3 { display: grid; grid-template-columns: .7fr 1fr 1fr; gap: 14px; }
 .sale-item { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 4px; }
