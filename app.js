@@ -134,6 +134,10 @@ const costOf = s => {
   const p = s ? productById(s.product_id) : null;
   return p ? Number(p.cost_dop) || 0 : 0;
 };
+/* Costo pendiente: la venta no guardó costo y el producto sigue sin costo en el catálogo.
+   No se inventa ganancia: cuenta como 0 en los totales y se muestra «Pendiente». */
+const costPending = s => !!s && (s.unit_cost_dop == null || s.unit_cost_dop === '') && costOf(s) <= 0;
+const marginOf = s => (costPending(s) ? 0 : saleMargin(s, costOf(s)));
 const sellerById = id => sellersCache.find(s => s.id === id);
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -387,9 +391,10 @@ function readSaleCommon() {
 }
 
 function updateSummary() {
-  let venta = 0, gross = 0;
+  let venta = 0, gross = 0, pendingItems = 0;
   itemBlocks().forEach(b => {
     const it = readBlock(b);
+    if (it.product && it.cost <= 0) pendingItems++;
     venta += it.qty * it.price;
     gross += it.qty * it.price - it.qty * it.cost;
   });
@@ -411,6 +416,16 @@ function updateSummary() {
     $('ss-mid').textContent = fmtMoney(margin / 2);
   }
   $('ss-margen').textContent = pct.toFixed(1) + '%';
+  // producto sin costo: no se muestra una ganancia inventada
+  const hint = $('sale-hint');
+  if (pendingItems) {
+    $('ss-mid').textContent = 'Pendiente';
+    $('ss-margen').textContent = '—';
+    hint.textContent = isOwner()
+      ? 'Falta el costo de un producto. Escríbelo para calcular la ganancia.'
+      : 'Este producto no tiene costo. El dueño lo completará y entonces se calculará tu parte.';
+  }
+  hint.classList.toggle('hidden', !pendingItems);
 }
 
 function resetSaleForm() {
@@ -436,15 +451,6 @@ function resetSaleForm() {
   $('sale-cancel').classList.add('hidden');
   renumberItems();
   updateSummary();
-}
-
-async function persistManualCost(it) {
-  if (it.product && it.product.cost_dop === 0 && it.cost > 0) {
-    try {
-      await sb.from('products').update({ cost_dop: it.cost }).eq('id', it.product.id);
-      it.product.cost_dop = it.cost;
-    } catch (_) { /* best effort: RLS may not allow */ }
-  }
 }
 
 async function saveSale() {
@@ -487,7 +493,6 @@ async function saveSale() {
         }
         const { error } = await sb.from('sales').update(row).eq('id', editingBatch[i]);
         if (error) throw error;
-        await persistManualCost(items[i]);
       }
       toast('Venta actualizada.');
       resetSaleForm();
@@ -532,7 +537,6 @@ async function saveSale() {
     try {
       const { error } = await sb.from('sales').update(row).eq('id', editingId);
       if (error) throw error;
-      await persistManualCost(it);
       toast('Venta actualizada.');
       resetSaleForm();
       loadRecent();
@@ -573,7 +577,6 @@ async function saveSale() {
   try {
     const { error } = await sb.from('sales').insert(rows);
     if (error) throw error;
-    for (const it of items) await persistManualCost(it);
     toast(items.length > 1 ? 'Venta registrada (' + items.length + ' productos).' : 'Venta registrada.');
     resetSaleForm();
     loadRecent();
@@ -642,7 +645,9 @@ function saleCardHTML(s, opts) {
   const p = productById(s.product_id);
   const bp = badgeParts(s.sale_date);
   const venta = (Number(s.quantity) || 0) * (Number(s.unit_sale_price_dop) || 0);
-  const margin = saleMargin(s, costOf(s));
+  const pend = costPending(s);
+  const margin = marginOf(s);
+  const money = v => (pend ? 'Pendiente' : fmtMoney(v));
   const seller = sellerById(s.seller_id);
   const editedBadge = (() => {
     if (!s.edited_by_seller_id || s.edited_by_seller_id === s.seller_id) return '';
@@ -661,18 +666,18 @@ function saleCardHTML(s, opts) {
       nums =
         '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div>' +
         '<div class="sn-label" style="margin-top:8px">Publicidad asignada</div><div class="sn-value">−' + fmtMoney(adP) + '</div></div>' +
-        '<div style="text-align:right"><div class="sn-label">Ganancia</div><div class="sn-value">' + fmtMoney(margin) + '</div>' +
-        '<div class="sn-label" style="margin-top:8px">Ganancia neta</div><div class="sn-value green">' + fmtMoney(net) + '</div></div>';
+        '<div style="text-align:right"><div class="sn-label">Ganancia</div><div class="sn-value">' + money(margin) + '</div>' +
+        '<div class="sn-label" style="margin-top:8px">Ganancia neta</div><div class="sn-value green">' + money(net) + '</div></div>';
     } else {
       // seller's sale: ad spend never applies — owner's half, no ad rows
       nums =
         '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div></div>' +
-        '<div style="text-align:right"><div class="sn-label">Ganancia neta</div><div class="sn-value green">' + fmtMoney(margin / 2) + '</div></div>';
+        '<div style="text-align:right"><div class="sn-label">Ganancia neta</div><div class="sn-value green">' + money(margin / 2) + '</div></div>';
     }
   } else {
     nums =
       '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div></div>' +
-      '<div style="text-align:right"><div class="sn-label">Tu parte (50%)</div><div class="sn-value green">' + fmtMoney(margin / 2) + '</div></div>';
+      '<div style="text-align:right"><div class="sn-label">Tu parte (50%)</div><div class="sn-value green">' + money(margin / 2) + '</div></div>';
   }
 
   return '<div class="sale-card' + ((!isOwner() && s.paid) ? ' paid-card' : '') + '" data-detail="' + s.id + '">' +
@@ -684,6 +689,7 @@ function saleCardHTML(s, opts) {
         (s.description ? '<div class="sale-desc">' + esc(s.description) + '</div>' : '') +
         (isOwner() && seller ? '<span class="seller-badge">' + esc(seller.name) + '</span>' : '') +
         editedBadge +
+        (pend ? '<span class="pending-badge">Costo pendiente</span>' : '') +
         ((opts.batchCount || 1) > 1 ? '<span class="batch-badge">Venta múltiple · ' + opts.batchCount + ' productos</span>' : '') +
         ((!isOwner() && s.paid) ? '<span class="paid-badge">Pagado ✓</span>' : '') +
         '<div class="sale-links">' +
@@ -720,7 +726,7 @@ function batchCardHTML(group) {
   group.forEach(({ s, adP }) => {
     const p = productById(s.product_id);
     venta += (Number(s.quantity) || 0) * (Number(s.unit_sale_price_dop) || 0);
-    margin += saleMargin(s, costOf(s));
+    margin += marginOf(s);
     ad += adP || 0;
   });
   const seller = sellerById(first.seller_id);
@@ -732,6 +738,8 @@ function batchCardHTML(group) {
     return short ? '<span class="edited-badge">editado por ' + esc(short) + '</span>' : '';
   })();
   const paidAll = group.every(({ s }) => s.paid);
+  const pend = group.some(({ s }) => costPending(s));
+  const money = v => (pend ? 'Pendiente' : fmtMoney(v));
 
   let nums;
   if (isOwner()) {
@@ -740,17 +748,17 @@ function batchCardHTML(group) {
       nums =
         '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div>' +
         '<div class="sn-label" style="margin-top:8px">Publicidad asignada</div><div class="sn-value">−' + fmtMoney(ad) + '</div></div>' +
-        '<div style="text-align:right"><div class="sn-label">Ganancia</div><div class="sn-value">' + fmtMoney(margin) + '</div>' +
-        '<div class="sn-label" style="margin-top:8px">Ganancia neta</div><div class="sn-value green">' + fmtMoney(net) + '</div></div>';
+        '<div style="text-align:right"><div class="sn-label">Ganancia</div><div class="sn-value">' + money(margin) + '</div>' +
+        '<div class="sn-label" style="margin-top:8px">Ganancia neta</div><div class="sn-value green">' + money(net) + '</div></div>';
     } else {
       nums =
         '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div></div>' +
-        '<div style="text-align:right"><div class="sn-label">Ganancia neta</div><div class="sn-value green">' + fmtMoney(margin / 2) + '</div></div>';
+        '<div style="text-align:right"><div class="sn-label">Ganancia neta</div><div class="sn-value green">' + money(margin / 2) + '</div></div>';
     }
   } else {
     nums =
       '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div></div>' +
-      '<div style="text-align:right"><div class="sn-label">Tu parte (50%)</div><div class="sn-value green">' + fmtMoney(margin / 2) + '</div></div>';
+      '<div style="text-align:right"><div class="sn-label">Tu parte (50%)</div><div class="sn-value green">' + money(margin / 2) + '</div></div>';
   }
 
   return '<div class="sale-card' + ((!isOwner() && paidAll) ? ' paid-card' : '') + '" data-detail="' + first.id + '">' +
@@ -762,6 +770,7 @@ function batchCardHTML(group) {
         (first.description ? '<div class="sale-desc">' + esc(first.description) + '</div>' : '') +
         (isOwner() && seller ? '<span class="seller-badge">' + esc(seller.name) + '</span>' : '') +
         editedBadge +
+        (pend ? '<span class="pending-badge">Costo pendiente</span>' : '') +
         ((!isOwner() && paidAll) ? '<span class="paid-badge">Pagado ✓</span>' : '') +
         '<div class="sale-links">' +
           (lockedForMe(group.map(g => g.s)) ? '' :
@@ -1218,29 +1227,33 @@ function renderStats() {
     let net = 0;
     dashSales.forEach(s => {
       const p = productById(s.product_id);
-      const m = saleMargin(s, costOf(s));
+      const m = marginOf(s);
       // ad spend is deducted ONLY from the owner's own sales
       net += s.seller_id === profile.id ? m - (adMap[s.sale_date] || 0) : m / 2;
     });
     const marginPct = ventas > 0 ? (net / ventas * 100) : 0;
+    const nPend = dashSales.filter(costPending).length;
     row.innerHTML =
       statHTML('Ventas', fmtMoney(ventas), n + ' ventas · ' + units + ' unidades') +
       statHTML('Costo productos', fmtMoney(costo), '') +
       statHTML('Envíos', fmtMoney(envios), '') +
       statHTML('Publicidad', fmtMoney(adTotal), fmtMoney(adUnassigned) + ' en días sin ventas') +
       statHTML('Ganancia neta', (net < 0 ? '−' : '') + fmtMoney(Math.abs(net)),
-        'Margen ' + marginPct.toFixed(1) + '%', net < 0 ? 'red' : '');
+        'Margen ' + marginPct.toFixed(1) + '%' + (nPend ? ' · ' + nPend + ' con costo pendiente' : ''), net < 0 ? 'red' : '');
   } else {
     let share = 0, sharePaid = 0, shareUnpaid = 0;
     dashSales.forEach(s => {
       const p = productById(s.product_id);
-      const half = saleMargin(s, costOf(s)) / 2;
+      const half = marginOf(s) / 2;
       share += half;
       if (s.paid) sharePaid += half; else shareUnpaid += half;
     });
     row.innerHTML =
       statHTML('Ventas', fmtMoney(ventas), n + ' ventas · ' + units + ' unidades') +
-      statHTML('Mi parte (50%)', fmtMoney(share), '', 'green') +
+      statHTML('Mi parte (50%)', fmtMoney(share), (() => {
+        const k = dashSales.filter(costPending).length;
+        return k ? k + (k === 1 ? ' venta' : ' ventas') + ' con costo pendiente' : '';
+      })(), 'green') +
       statHTML('Pagado', fmtMoney(sharePaid), '', 'green') +
       statHTML('Sin pagar', fmtMoney(shareUnpaid), '') +
       statHTML('N.º ventas', String(n), '');
@@ -1257,7 +1270,7 @@ function statHTML(label, value, sub, cls) {
    seller view -> margin/2 */
 function saleNetOf(s, adMap) {
   const p = productById(s.product_id);
-  const m = saleMargin(s, costOf(s));
+  const m = marginOf(s);
   if (isOwner()) return s.seller_id === profile.id ? m - (adMap[s.sale_date] || 0) : m / 2;
   return m / 2;
 }
@@ -1364,7 +1377,7 @@ function renderAnalysis() {
     };
     const qty = Number(s.quantity) || 0;
     const ing = qty * (Number(s.unit_sale_price_dop) || 0);
-    const m = saleMargin(s, costOf(s));
+    const m = marginOf(s);
     let net;
     if (isOwner()) {
       // ad spend is deducted ONLY from the owner's own sales
