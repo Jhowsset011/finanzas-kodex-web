@@ -1445,6 +1445,60 @@ function renderHistory() {
   renderSaleCards(box, shown.map(s => ({ s, adP: adMap[s.sale_date] || 0 })));
 }
 
+/* ================= Exportar (CSV) ================= */
+/* Descarga las ventas del filtro actual. El vendedor nunca ve costo ni publicidad. */
+const csvCell = v => {
+  const t = v == null ? '' : String(v);
+  return /[",\n\r;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+};
+const num2 = n => String(Math.round((Number(n) || 0) * 100) / 100);
+
+function exportSales() {
+  const rows = isOwner() ? dashSales
+    : (paidFilter === 'all' ? dashSales : dashSales.filter(s => paidFilter === 'paid' ? s.paid : !s.paid));
+  if (!rows.length) { toast('No hay ventas en el período para exportar.', true); return; }
+  const adMap = isOwner() ? adPortionMap() : {};
+  const invoiceNum = s => {
+    let id = Number(s.id);
+    if (s.batch_id) dashSales.forEach(x => { if (x.batch_id === s.batch_id) id = Math.min(id, Number(x.id)); });
+    return 'KDX-' + String(id).padStart(6, '0');
+  };
+  const sorted = [...rows].sort((a, b) => a.sale_date.localeCompare(b.sale_date) || Number(a.id) - Number(b.id));
+  const PEND = 'Costo pendiente';
+  let head, lines;
+  if (isOwner()) {
+    head = ['Fecha', 'Vendedor', 'Producto', 'Cantidad', 'Precio', 'Venta', 'Costo (unidad)', 'Envío', 'Ayuda envío',
+      'Publicidad asignada', 'Ganancia', 'Parte del vendedor', 'Tu ganancia neta', 'Pagado', 'Nota', 'Factura'];
+    lines = sorted.map(s => {
+      const p = productById(s.product_id), seller = sellerById(s.seller_id);
+      const own = s.seller_id === profile.id, pend = costPending(s);
+      const qty = Number(s.quantity) || 0, price = Number(s.unit_sale_price_dop) || 0;
+      const m = marginOf(s), ad = own ? (adMap[s.sale_date] || 0) : 0;
+      return [fmtDMY(s.sale_date), seller ? seller.name : '', p ? p.name : 'Producto', qty, num2(price), num2(qty * price),
+        pend ? PEND : num2(costOf(s)), num2(s.shipping_cost_dop), num2(s.shipping_help_dop),
+        own ? num2(ad) : '', pend ? PEND : num2(m), own ? '' : (pend ? PEND : num2(m / 2)),
+        pend ? PEND : num2(own ? m - ad : m / 2), own ? '' : (s.paid ? 'Sí' : 'No'), s.description || '', invoiceNum(s)];
+    });
+  } else {
+    head = ['Fecha', 'Producto', 'Cantidad', 'Precio', 'Venta', 'Mi parte (50%)', 'Pagado', 'Nota'];
+    lines = sorted.map(s => {
+      const p = productById(s.product_id);
+      const qty = Number(s.quantity) || 0, price = Number(s.unit_sale_price_dop) || 0;
+      return [fmtDMY(s.sale_date), p ? p.name : 'Producto', qty, num2(price), num2(qty * price),
+        costPending(s) ? PEND : num2(marginOf(s) / 2), s.paid ? 'Sí' : 'No', s.description || ''];
+    });
+  }
+  const csv = '\ufeff' + [head, ...lines].map(r => r.map(csvCell).join(',')).join('\r\n');
+  const name = 'ventas-kodex-' + periodTagText().replace(/[^0-9]+/g, '-').replace(/^-|-$/g, '') +
+    (isOwner() && sellerFilterId && sellerById(sellerFilterId) ? '-' + norm(sellerById(sellerFilterId).name).replace(/[^a-z0-9]+/g, '-') : '') + '.csv';
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast('Exportadas ' + rows.length + (rows.length === 1 ? ' venta.' : ' ventas.'));
+}
+
 function syncPaidPills() {
   $('paid-filter-pills').querySelectorAll('.pill').forEach(p =>
     p.classList.toggle('active', p.dataset.f === paidFilter));
@@ -1643,6 +1697,7 @@ function bindAll() {
   // delete modal
   $('del-cancel').onclick = () => { deleteIds = []; closeModal('modal-del-back'); };
   $('del-confirm').onclick = confirmDelete;
+  $('btn-export').onclick = exportSales;
 
   // close modals on backdrop click
   document.querySelectorAll('.modal-back').forEach(m =>
