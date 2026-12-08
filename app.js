@@ -969,7 +969,7 @@ async function loadRecent() {
       const dates = [...new Set(allSalesCache.map(s => s.sale_date))];
       const { data: ads } = await sb.from('ad_spend').select('spend_date,amount_dop')
         .in('spend_date', dates);
-      const { data: allDay } = await sb.from('sales').select('sale_date,seller_id').in('sale_date', dates);
+      const allDay = await fetchAll(() => sb.from('sales').select('id,sale_date,seller_id').in('sale_date', dates).order('id'));
       (ads || []).forEach(a => adMap[a.spend_date] = Number(a.amount_dop));
       var dayCounts = {};
       // ad spend is split only among the OWNER's sales of the day
@@ -1153,11 +1153,23 @@ function setSaleDate(iso) {
   $('reg-date-label').textContent = fmtLong(iso);
 }
 
+/* Supabase entrega como máximo 1,000 filas por consulta: se piden en tandas hasta traerlas todas. */
+const PAGE_SIZE = 1000;
+async function fetchAll(makeQuery) {
+  let all = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await makeQuery().range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    all = all.concat(data || []);
+    if (!data || data.length < PAGE_SIZE) return all;
+  }
+}
+
 function dashQuery() {
   const { from, to } = periodRange();
   let q = sb.from('sales').select('*')
     .gte('sale_date', from).order('sale_date', { ascending: false })
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }).order('id', { ascending: false });
   if (periodMode !== 'year') q = q.lt('sale_date', to);
   else q = q.lte('sale_date', to);
   if (!isOwner()) q = q.eq('seller_id', profile.id);
@@ -1175,14 +1187,13 @@ async function loadDashboard() {
     (periodMode === 'day' ? 'día' : periodMode === 'year' ? 'año' :
      periodMode === 'range' ? 'rango' : 'mes');
   try {
-    const { data: sales, error } = await dashQuery();
-    if (error) throw error;
-    dashSales = sales || [];
+    dashSales = await fetchAll(dashQuery);
     dashAd = {};
     if (isOwner()) {
-      let aq = sb.from('ad_spend').select('spend_date,amount_dop').gte('spend_date', from);
-      aq = periodMode === 'year' ? aq.lte('spend_date', to) : aq.lt('spend_date', to);
-      const { data: ads } = await aq;
+      const ads = await fetchAll(() => {
+        let aq = sb.from('ad_spend').select('spend_date,amount_dop').gte('spend_date', from).order('spend_date');
+        return periodMode === 'year' ? aq.lte('spend_date', to) : aq.lt('spend_date', to);
+      });
       (ads || []).forEach(a => dashAd[a.spend_date] = Number(a.amount_dop));
     }
     renderStats();
