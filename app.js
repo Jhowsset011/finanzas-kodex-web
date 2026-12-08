@@ -85,6 +85,10 @@ function periodTagText() {
   return refDateISO.slice(5, 7) + '/' + refDateISO.slice(0, 4);
 }
 const isOwner = () => profile && profile.role === 'owner';
+/* Venta pagada = cerrada para el vendedor: solo el dueño puede cambiarla o borrarla
+   (lo hace cumplir el trigger sales_protect_paid en Supabase; aquí solo se refleja). */
+const LOCKED_MSG = 'Esta venta ya está pagada. Solo el dueño puede cambiarla o borrarla.';
+const lockedForMe = rows => !isOwner() && (rows || []).some(r => r && r.paid);
 
 let toastTimer = null;
 function toast(msg, isErr) {
@@ -98,6 +102,7 @@ function dbError(err, fallback) {
   console.error(err);
   if (!navigator.onLine) return 'Sin conexión. Revisa tu internet e inténtalo de nuevo.';
   const m = (err && err.message) || '';
+  if (/ya está pagada|Solo el dueño/i.test(m)) return m;
   if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Sin conexión con el servidor. Revisa tu internet.';
   return fallback || 'Ocurrió un error. Inténtalo de nuevo.';
 }
@@ -667,8 +672,9 @@ function saleCardHTML(s, opts) {
         ((opts.batchCount || 1) > 1 ? '<span class="batch-badge">Venta múltiple · ' + opts.batchCount + ' productos</span>' : '') +
         ((!isOwner() && s.paid) ? '<span class="paid-badge">Pagado ✓</span>' : '') +
         '<div class="sale-links">' +
-          '<button class="link-dim" data-edit="' + s.id + '">Editar</button>' +
-          '<button class="link-dim" data-del="' + s.id + '">Eliminar</button>' +
+          (lockedForMe([s]) ? '<span class="locked-note">🔒 Solo el dueño la cambia</span>' :
+            '<button class="link-dim" data-edit="' + s.id + '">Editar</button>' +
+            '<button class="link-dim" data-del="' + s.id + '">Eliminar</button>') +
           '<button class="link-dim" data-factura="' + s.id + '">Factura</button>' +
           ((isOwner() && s.seller_id !== profile.id)
             ? '<button class="paid-btn ' + (s.paid ? 'paid-on' : 'paid-off') + '" data-paid="' + s.id + '" data-paid-state="' + (s.paid ? '1' : '0') + '">' + (s.paid ? 'Pagado ✓' : 'Marcar pagado') + '</button>'
@@ -744,8 +750,9 @@ function batchCardHTML(group) {
         editedBadge +
         ((!isOwner() && paidAll) ? '<span class="paid-badge">Pagado ✓</span>' : '') +
         '<div class="sale-links">' +
-          '<button class="link-dim" data-edit="' + first.id + '">Editar</button>' +
-          '<button class="link-dim" data-del="' + first.id + '">Eliminar</button>' +
+          (lockedForMe(group.map(g => g.s)) ? '<span class="locked-note">🔒 Solo el dueño la cambia</span>' :
+            '<button class="link-dim" data-edit="' + first.id + '">Editar</button>' +
+            '<button class="link-dim" data-del="' + first.id + '">Eliminar</button>') +
           '<button class="link-dim" data-factura="' + first.id + '">Factura</button>' +
           ((isOwner() && first.seller_id !== profile.id)
             ? '<button class="paid-btn ' + (paidAll ? 'paid-on' : 'paid-off') + '" data-paid="' + first.id + '" data-paid-state="' + (paidAll ? '1' : '0') + '">' + (paidAll ? 'Pagado ✓' : 'Marcar pagado') + '</button>'
@@ -814,6 +821,7 @@ function openSaleDetail(id) {
 
 function editSaleOrBatch(id) {
   const s = findSaleInCache(id);
+  if (s && lockedForMe(invoiceRowsFor(s))) { toast(LOCKED_MSG, true); return; }
   if (s && s.batch_id) {
     const rows = invoiceRowsFor(s);
     if (rows.length > 1) return editBatch(rows);
@@ -857,6 +865,7 @@ function editBatch(rows) {
 function askDelete(id) {
   const s = findSaleInCache(id);
   const rows = (s && s.batch_id) ? invoiceRowsFor(s) : (s ? [s] : []);
+  if (lockedForMe(rows)) { toast(LOCKED_MSG, true); return; }
   deleteIds = rows.length ? rows.map(r => Number(r.id)) : [id];
   const p = document.querySelector('#modal-del-back p');
   if (p) p.textContent = rows.length > 1
