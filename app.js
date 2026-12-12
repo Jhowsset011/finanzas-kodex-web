@@ -1221,6 +1221,9 @@ async function loadDashboard() {
     renderTopProducts();
     renderAnalysis();
     if (isOwner()) { renderAdDays(); renderPayouts(); }
+    // Período anterior para la comparación (solo lectura; si falla, el resto del panel sigue)
+    try { await loadPrevPeriod(); } catch (e) { console.error(e); dashPrevSales = null; }
+    renderInsights();
     renderHistory();
     syncPaidPills();
   } catch (err) {
@@ -1228,14 +1231,14 @@ async function loadDashboard() {
   }
 }
 
-function adPortionMap() {
+function adPortionMap(sales = dashSales, ad = dashAd) {
   const counts = {};
   // ad spend is divided only among the OWNER's sales of each day
-  dashSales.forEach(s => { if (s.seller_id === profile.id) counts[s.sale_date] = (counts[s.sale_date] || 0) + 1; });
+  sales.forEach(s => { if (s.seller_id === profile.id) counts[s.sale_date] = (counts[s.sale_date] || 0) + 1; });
   const map = {};
-  Object.keys(dashAd).forEach(d => {
+  Object.keys(ad).forEach(d => {
     const n = counts[d] || 0;
-    map[d] = n > 0 ? dashAd[d] / n : 0;
+    map[d] = n > 0 ? ad[d] / n : 0;
   });
   return map;
 }
@@ -1391,6 +1394,440 @@ function renderTopProducts() {
     '<div class="s">' + fmtMoney(r.total) + ' en ventas</div></div>' +
     '<span class="rc">' + r.units + '</span></div>'
   ).join('');
+}
+
+/* ================= Gráficos de análisis =================
+   Solo LEEN las ventas y la publicidad ya cargadas (dashSales, dashAd, dashPrev*).
+   No escriben, no cambian ni borran nada en la base de datos.
+   Usan las mismas cuentas que las tarjetas de arriba (marginOf, saleNetOf, adPortionMap). */
+const INS_GREEN = '#22c55e';      // serie única (ventas)
+const INS_PROFIT = '#1fb855';     // ganancia, cuando va junto a publicidad
+const INS_ADS = '#3b82f6';        // publicidad
+const INS_PREV = '#8a94a1';       // período anterior (referencia, en gris)
+const INS_NEG = '#ef4444';        // ganancia negativa (igual que el gráfico de ventas)
+const INS_GRID = '#1a222c', INS_AXIS = '#5d6672';
+const DIAS_SEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DIAS_SEM_LONG = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+let sellersMetric = 'sales';      // sales | profit
+let topMetric = 'units';          // units | profit
+let dashPrevSales = null;         // ventas del período anterior (null = no se pudo cargar)
+let dashPrevAd = {};
+let dashPrevInfo = null;          // { from, to (exclusivo), label, partial }
+
+const saleTotal = s => (Number(s.quantity) || 0) * (Number(s.unit_sale_price_dop) || 0);
+const isoToDate = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+const daysBetween = (a, b) => Math.round((isoToDate(b) - isoToDate(a)) / 86400000);
+const fmtSigned = v => (v < 0 ? '−' : '') + fmtMoney(Math.abs(v));
+const shortDM = iso => Number(iso.slice(8, 10)) + ' ' + MESES[Number(iso.slice(5, 7)) - 1];
+
+/* Período anterior del mismo largo. Si el período actual va por la mitad
+   (mes o año en curso), se compara contra el mismo tramo de días del anterior. */
+function prevPeriodInfo() {
+  const today = todayISO();
+  if (periodMode === 'day') {
+    const d = addDays(refDateISO, -1);
+    return { from: d, to: refDateISO, label: fmtDMY(d), partial: false };
+  }
+  if (periodMode === 'range') {
+    const len = daysBetween(rangeFromISO, rangeToISO) + 1;
+    const from = addDays(rangeFromISO, -len);
+    return { from, to: rangeFromISO, label: fmtDMY(from) + ' – ' + fmtDMY(addDays(rangeFromISO, -1)), partial: false };
+  }
+  if (periodMode === 'year') {
+    const y = Number(refDateISO.slice(0, 4)), py = String(y - 1);
+    if (today.slice(0, 4) === String(y)) {
+      let md = today.slice(5);
+      if (md === '02-29') md = '02-28';
+      return { from: py + '-01-01', to: addDays(py + '-' + md, 1), label: '1 ene – ' + shortDM(py + '-' + md) + ' ' + py, partial: true };
+    }
+    return { from: py + '-01-01', to: String(y) + '-01-01', label: py, partial: false };
+  }
+  const ym = refDateISO.slice(0, 7), pym = shiftMonth(ym, -1);
+  const pLast = Number(addDays(ym + '-01', -1).slice(8, 10));
+  const mLabel = MESES_LONG[Number(pym.slice(5, 7)) - 1] + ' ' + pym.slice(0, 4);
+  if (today.slice(0, 7) === ym) {
+    const day = Math.min(Number(today.slice(8, 10)), pLast);
+    const end = pym + '-' + String(day).padStart(2, '0');
+    return { from: pym + '-01', to: addDays(end, 1), label: '1–' + day + ' ' + MESES[Number(pym.slice(5, 7)) - 1] + ' ' + pym.slice(0, 4), partial: true };
+  }
+  return { from: pym + '-01', to: ym + '-01', label: mLabel, partial: false };
+}
+
+/* Solo lectura: mismas reglas que dashQuery (vendedor / filtro de vendedor). */
+async function loadPrevPeriod() {
+  dashPrevInfo = prevPeriodInfo();
+  const { from, to } = dashPrevInfo;
+  dashPrevSales = await fetchAll(() => {
+    let q = sb.from('sales').select('*').gte('sale_date', from).lt('sale_date', to)
+      .order('sale_date', { ascending: false }).order('id', { ascending: false });
+    if (!isOwner()) q = q.eq('seller_id', profile.id);
+    else if (sellerFilterId) q = q.eq('seller_id', sellerFilterId);
+    return q;
+  });
+  dashPrevAd = {};
+  if (isOwner()) {
+    const ads = await fetchAll(() => sb.from('ad_spend').select('spend_date,amount_dop')
+      .gte('spend_date', from).lt('spend_date', to).order('spend_date'));
+    (ads || []).forEach(a => dashPrevAd[a.spend_date] = Number(a.amount_dop));
+  }
+}
+
+/* Totales de un grupo de ventas con la misma lógica que las tarjetas. */
+function periodTotals(sales, ad) {
+  const adMap = isOwner() ? adPortionMap(sales, ad) : {};
+  let ventas = 0, net = 0;
+  sales.forEach(s => { ventas += saleTotal(s); net += saleNetOf(s, adMap); });
+  return { ventas, net, n: sales.length };
+}
+
+/* ---------- Tooltip (mouse y toque) ---------- */
+function insTip() {
+  let t = document.getElementById('chart-tip');
+  if (!t) { t = document.createElement('div'); t.id = 'chart-tip'; t.className = 'chart-tip hidden'; document.body.appendChild(t); }
+  return t;
+}
+function insShowTip(el, x, y) {
+  const t = insTip();
+  t.innerHTML = el.getAttribute('data-tip');
+  t.classList.remove('hidden');
+  const r = t.getBoundingClientRect();
+  let left = x + 14, top = y + 14;
+  if (left + r.width > window.innerWidth - 8) left = x - r.width - 14;
+  if (left < 8) left = 8;
+  if (top + r.height > window.innerHeight - 8) top = y - r.height - 14;
+  t.style.left = left + 'px'; t.style.top = Math.max(8, top) + 'px';
+  document.querySelectorAll('.hbar-row.on').forEach(e => e !== el && e.classList.remove('on'));
+  if (el.classList.contains('hbar-row')) el.classList.add('on');
+}
+function insHideTip() {
+  const t = document.getElementById('chart-tip');
+  if (t) t.classList.add('hidden');
+  document.querySelectorAll('.hbar-row.on').forEach(e => e.classList.remove('on'));
+}
+function bindInsTips() {
+  const inChart = e => e.target.closest && e.target.closest('#view-dashboard [data-tip]');
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') return;
+    const el = inChart(e);
+    if (el) insShowTip(el, e.clientX, e.clientY); else insHideTip();
+  });
+  document.addEventListener('click', e => {
+    const el = inChart(e);
+    if (el) insShowTip(el, e.clientX, e.clientY); else insHideTip();
+  });
+  window.addEventListener('scroll', insHideTip, { passive: true });
+  let rt = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(rt);
+    rt = setTimeout(() => { if (profile && dashSales) renderInsights(); }, 150);
+  });
+}
+const tipKey = c => '<span class="tk" style="background:' + c + '"></span>';
+const tipAttr = html => ' data-tip="' + String(html).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"';
+
+/* ---------- Piezas de dibujo ---------- */
+function insWidth(box) { return Math.max(280, Math.round(box.clientWidth || box.parentNode.clientWidth || 600)); }
+const axFmtK = v => Math.abs(v) >= 1000000 ? (v / 1000000).toFixed(v % 1000000 ? 1 : 0) + ' M'
+  : Math.abs(v) >= 1000 ? Math.round(v / 1000) + ' K' : String(Math.round(v));
+function yScale(vals, ih, PT) {
+  const hi = Math.max(1, ...vals), lo = Math.min(0, ...vals);
+  const step = niceStep(hi - lo);
+  const yMax = Math.ceil(hi / step) * step, yMin = Math.floor(lo / step) * step;
+  const span = (yMax - yMin) || 1;
+  return { step, yMax, yMin, yOf: v => PT + ih - ((v - yMin) / span) * ih };
+}
+function gridSVG(sc, PL, W) {
+  let g = '';
+  for (let v = sc.yMin; v <= sc.yMax + 1e-9; v += sc.step) {
+    const y = sc.yOf(v).toFixed(1);
+    g += '<line x1="' + PL + '" y1="' + y + '" x2="' + W + '" y2="' + y + '" stroke="' + INS_GRID + '" stroke-width="1"/>' +
+      '<text x="' + (PL - 8) + '" y="' + (Number(y) + 4) + '" fill="' + INS_AXIS + '" font-size="11" text-anchor="end">' + axFmtK(v) + '</text>';
+  }
+  return g;
+}
+/* Barra con la punta redondeada (4px) y la base recta sobre el cero. */
+function barPath(x, w, y0, y1) {
+  const h = Math.abs(y1 - y0);
+  if (h < 0.5) return '';
+  const r = Math.min(4, w / 2, h);
+  if (y1 <= y0) { // hacia arriba
+    return 'M' + x + ',' + y0 + 'V' + (y1 + r) + 'Q' + x + ',' + y1 + ' ' + (x + r) + ',' + y1 +
+      'H' + (x + w - r) + 'Q' + (x + w) + ',' + y1 + ' ' + (x + w) + ',' + (y1 + r) + 'V' + y0 + 'Z';
+  }
+  return 'M' + x + ',' + y0 + 'V' + (y1 - r) + 'Q' + x + ',' + y1 + ' ' + (x + r) + ',' + y1 +
+    'H' + (x + w - r) + 'Q' + (x + w) + ',' + y1 + ' ' + (x + w) + ',' + (y1 - r) + 'V' + y0 + 'Z';
+}
+const fx = n => n.toFixed(1);
+
+/* Barras horizontales en HTML (nombres largos se cortan con «…»). */
+function hbarsHTML(rows, fmt) {
+  const max = Math.max(...rows.map(r => Math.abs(r.value)), 1);
+  const hasNeg = rows.some(r => r.value < 0);
+  const zero = hasNeg ? Math.abs(Math.min(...rows.map(r => r.value))) / (max + Math.abs(Math.min(0, ...rows.map(r => r.value)))) * 100 : 0;
+  const scale = hasNeg ? (100 - zero) / max : 100 / max;
+  const negScale = hasNeg ? zero / Math.abs(Math.min(...rows.map(r => r.value))) : 0;
+  return rows.map(r => {
+    const neg = r.value < 0;
+    const w = neg ? Math.abs(r.value) * negScale : r.value * scale;
+    const left = neg ? zero - w : zero;
+    const style = 'left:' + left.toFixed(2) + '%;width:' + w.toFixed(2) + '%;background:' + (neg ? INS_NEG : (r.color || INS_GREEN)) +
+      (neg ? ';border-radius:4px 0 0 4px' : (hasNeg ? ';border-radius:0 4px 4px 0' : ';border-radius:0 4px 4px 0'));
+    return '<div class="hbar-row"' + tipAttr(r.tip) + '>' +
+      '<span class="hn">' + esc(r.label) + '</span>' +
+      '<span class="ht"><span class="hb" style="' + style + '"></span></span>' +
+      '<span class="hv">' + fmt(r.value) + '</span></div>';
+  }).join('');
+}
+
+/* ---------- 7. Comparación con el período anterior ---------- */
+function renderComparison() {
+  const tiles = $('cmp-tiles'), box = $('cmp-chart'), leg = $('cmp-legend');
+  if (!dashPrevSales || !dashPrevInfo) {
+    tiles.innerHTML = ''; leg.innerHTML = '';
+    box.innerHTML = '<div class="empty">No se pudo cargar el período anterior.</div>';
+    return;
+  }
+  const info = dashPrevInfo;
+  $('cmp-eyebrow').textContent = 'Frente a ' + info.label + (info.partial ? ' (mismos días)' : '');
+  const cur = periodTotals(dashSales, dashAd), prev = periodTotals(dashPrevSales, dashPrevAd);
+  const delta = (a, b) => {
+    if (!b) return a ? '<span class="cmp-delta">nuevo</span>' : '<span class="cmp-delta">=</span>';
+    const pct = (a - b) / Math.abs(b) * 100;
+    const cls = pct > 0.05 ? 'up' : pct < -0.05 ? 'down' : '';
+    return '<span class="cmp-delta ' + cls + '">' + (pct > 0 ? '▲ +' : pct < 0 ? '▼ ' : '') + pct.toFixed(1).replace('-', '−') + '%</span>';
+  };
+  const netLabel = isOwner() ? 'Ganancia neta' : 'Mi parte (50%)';
+  tiles.innerHTML =
+    '<div class="cmp-tile"><div class="s-label">Ventas</div><div class="s-value">' + fmtMoney(cur.ventas) + delta(cur.ventas, prev.ventas) +
+      '</div><div class="s-prev">Antes: ' + fmtMoney(prev.ventas) + '</div></div>' +
+    '<div class="cmp-tile"><div class="s-label">' + netLabel + '</div><div class="s-value">' + fmtSigned(cur.net) + delta(cur.net, prev.net) +
+      '</div><div class="s-prev">Antes: ' + fmtSigned(prev.net) + '</div></div>' +
+    '<div class="cmp-tile"><div class="s-label">N.º ventas</div><div class="s-value">' + cur.n + delta(cur.n, prev.n) +
+      '</div><div class="s-prev">Antes: ' + prev.n + '</div></div>';
+
+  if (periodMode === 'day') {
+    leg.innerHTML = '';
+    box.innerHTML = '<div class="muted ins-note">Elige mes, año o rango para ver cómo se acumulan las ventas día a día.</div>';
+    return;
+  }
+  // Ventas acumuladas: por día (mes / rango) o por mes (año)
+  const byMonth = periodMode === 'year';
+  const { from, to } = periodRange();
+  const endEx = periodMode === 'year' ? addDays(to, 1) : to;  // fin exclusivo
+  const curFrom = from, prevFrom = info.from;
+  const nSlots = byMonth ? 12 : daysBetween(curFrom, endEx);
+  const slotOf = (iso, start) => byMonth ? Number(iso.slice(5, 7)) - 1 : daysBetween(start, iso);
+  const cum = (sales, start, n) => {
+    const a = new Array(n).fill(0);
+    sales.forEach(s => { const i = slotOf(s.sale_date, start); if (i >= 0 && i < n) a[i] += saleTotal(s); });
+    for (let i = 1; i < n; i++) a[i] += a[i - 1];
+    return a;
+  };
+  // si el período va por la mitad, las dos líneas llegan hasta hoy (mismos días)
+  const today = todayISO();
+  const curLen = today >= curFrom && today < endEx ? Math.min(nSlots, slotOf(today, curFrom) + 1) : nSlots;
+  const curCum = cum(dashSales, curFrom, nSlots).slice(0, curLen);
+  const prevLen = byMonth ? 12 : daysBetween(prevFrom, info.to);
+  const prevCum = cum(dashPrevSales, prevFrom, prevLen).slice(0, info.partial ? curLen : Math.min(nSlots, prevLen));
+  if (!curCum.some(v => v) && !prevCum.some(v => v)) {
+    leg.innerHTML = ''; box.innerHTML = '<div class="empty">Sin ventas en ninguno de los dos períodos.</div>'; return;
+  }
+  const curName = byMonth ? refDateISO.slice(0, 4) : 'Este período';
+  const prevName = info.label;
+  leg.innerHTML = '<span class="key"><span class="sw line" style="background:' + INS_GREEN + '"></span>' + esc(curName) + '</span>' +
+    '<span class="key"><span class="sw dash"></span>' + esc(prevName) + '</span>';
+
+  const W = insWidth(box), H = 230, PL = 46, PR = 12, PT = 10, PB = 26;
+  const iw = W - PL - PR, ih = H - PT - PB;
+  const sc = yScale([...curCum, ...prevCum], ih, PT);
+  const xOf = i => PL + (nSlots === 1 ? iw / 2 : (i / (nSlots - 1)) * iw);
+  const pts = arr => arr.map((v, i) => fx(xOf(i)) + ',' + fx(sc.yOf(v))).join(' ');
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Ventas acumuladas, este período frente al anterior">';
+  svg += gridSVG(sc, PL, W - PR);
+  // etiquetas del eje X
+  const tickEvery = byMonth ? 1 : nSlots <= 10 ? 1 : nSlots <= 31 ? (W < 480 ? 7 : 5) : Math.ceil(nSlots / 6);
+  for (let i = 0; i < nSlots; i += tickEvery) {
+    const lab = byMonth ? MESES[i] : (periodMode === 'range' ? shortDM(addDays(curFrom, i)) : String(i + 1));
+    if (byMonth && W < 480 && i % 2) continue;
+    svg += '<text x="' + fx(xOf(i)) + '" y="' + (H - 6) + '" fill="' + INS_AXIS + '" font-size="11" text-anchor="middle">' + esc(lab) + '</text>';
+  }
+  if (prevCum.length) svg += '<polyline points="' + pts(prevCum) + '" fill="none" stroke="' + INS_PREV + '" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" stroke-linecap="round"/>';
+  if (curCum.length) svg += '<polyline points="' + pts(curCum) + '" fill="none" stroke="' + INS_GREEN + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  if (curCum.length) {
+    const li = curCum.length - 1;
+    svg += '<circle cx="' + fx(xOf(li)) + '" cy="' + fx(sc.yOf(curCum[li])) + '" r="4.5" fill="' + INS_GREEN + '" stroke="#0f141b" stroke-width="2"/>';
+  }
+  // zonas de toque por día / mes con el detalle
+  const colW = nSlots === 1 ? iw : iw / (nSlots - 1);
+  for (let i = 0; i < nSlots; i++) {
+    const lab = byMonth ? MESES_LONG[i] : (periodMode === 'range' ? 'Día ' + (i + 1) + ' · ' + shortDM(addDays(curFrom, i)) : 'Día ' + (i + 1));
+    let tip = '<b>' + esc(lab) + '</b> <span class="dim">(acumulado)</span>';
+    tip += '<br>' + tipKey(INS_GREEN) + esc(curName) + ': ' + (i < curCum.length ? '<b>' + fmtMoney(curCum[i]) + '</b>' : '<span class="dim">todavía no</span>');
+    if (i < prevCum.length) tip += '<br>' + tipKey(INS_PREV) + esc(prevName) + ': <b>' + fmtMoney(prevCum[i]) + '</b>';
+    const x0 = Math.max(PL, xOf(i) - colW / 2), x1 = Math.min(W - PR, xOf(i) + colW / 2);
+    svg += '<rect x="' + fx(x0) + '" y="' + PT + '" width="' + fx(Math.max(1, x1 - x0)) + '" height="' + ih + '" fill="transparent"' + tipAttr(tip) + '/>';
+  }
+  svg += '</svg>';
+  box.innerHTML = svg;
+}
+
+/* ---------- 1. Ventas por vendedor (solo dueño) ---------- */
+function renderSellersChart() {
+  const box = $('sellers-chart');
+  const adMap = adPortionMap();
+  const agg = {};
+  dashSales.forEach(s => {
+    const k = s.seller_id;
+    if (!agg[k]) { const sl = sellerById(k); agg[k] = { label: sl ? sl.name : 'Vendedor', ventas: 0, net: 0, n: 0, units: 0 }; }
+    agg[k].ventas += saleTotal(s); agg[k].net += saleNetOf(s, adMap); agg[k].n++; agg[k].units += Number(s.quantity) || 0;
+  });
+  const list = Object.values(agg);
+  if (!list.length) { box.innerHTML = '<div class="empty">Sin ventas en el período.</div>'; return; }
+  const val = r => sellersMetric === 'profit' ? r.net : r.ventas;
+  list.sort((a, b) => val(b) - val(a));
+  const totV = list.reduce((a, r) => a + r.ventas, 0);
+  box.innerHTML = hbarsHTML(list.map(r => ({
+    label: r.label, value: val(r),
+    tip: '<b>' + esc(r.label) + '</b><br>Ventas: <b>' + fmtMoney(r.ventas) + '</b>' +
+      (totV ? ' <span class="dim">(' + (r.ventas / totV * 100).toFixed(1) + '% del total)</span>' : '') +
+      '<br>Tu ganancia: <b>' + fmtSigned(r.net) + '</b><br><span class="dim">' + r.n + (r.n === 1 ? ' venta' : ' ventas') + ' · ' + r.units + ' unidades</span>'
+  })), v => fmtSigned(v)) +
+  '<div class="muted ins-note">' + (sellersMetric === 'profit'
+    ? 'Ganancia que te queda: de tus ventas, el margen menos la publicidad; de los vendedores, tu 50%.'
+    : 'Toca una barra para ver el detalle.') + '</div>';
+}
+
+/* ---------- 2. Productos más vendidos (gráfico) ---------- */
+function renderTopChart() {
+  const box = $('top-chart');
+  $('top-profit-pill').textContent = isOwner() ? 'Ganancia' : 'Mi parte';
+  const adMap = isOwner() ? adPortionMap() : {};
+  const agg = {};
+  dashSales.forEach(s => {
+    const p = productById(s.product_id), k = s.product_id;
+    if (!agg[k]) agg[k] = { label: p ? p.name : 'Producto', units: 0, ventas: 0, net: 0, n: 0 };
+    agg[k].units += Number(s.quantity) || 0; agg[k].ventas += saleTotal(s); agg[k].net += saleNetOf(s, adMap); agg[k].n++;
+  });
+  const list = Object.values(agg);
+  if (!list.length) { box.innerHTML = '<div class="empty">Sin ventas en el período.</div>'; return; }
+  const val = r => topMetric === 'profit' ? r.net : r.units;
+  list.sort((a, b) => val(b) - val(a) || b.ventas - a.ventas);
+  const rows = list.slice(0, 10);
+  const netName = isOwner() ? 'Ganancia' : 'Mi parte';
+  box.innerHTML = hbarsHTML(rows.map(r => ({
+    label: r.label, value: val(r),
+    tip: '<b>' + esc(r.label) + '</b><br>Unidades: <b>' + r.units + '</b><br>Ventas: <b>' + fmtMoney(r.ventas) +
+      '</b><br>' + netName + ': <b>' + fmtSigned(r.net) + '</b>'
+  })), v => topMetric === 'profit' ? fmtSigned(v) : String(v) + (v === 1 ? ' ud.' : ' uds.')) +
+  (list.length > 10 ? '<div class="muted ins-note">' + (list.length - 10 === 1 ? 'Hay 1 producto más con ventas que no sale aquí.' : 'Hay ' + (list.length - 10) + ' productos más con ventas que no salen aquí.') + '</div>' : '');
+}
+
+/* ---------- 6. Mejor día de la semana ---------- */
+function renderWeekdayChart() {
+  const box = $('weekday-chart');
+  if (periodMode === 'day') { box.innerHTML = '<div class="muted ins-note">Elige mes, año o rango para comparar los días de la semana.</div>'; return; }
+  if (!dashSales.length) { box.innerHTML = '<div class="empty">Sin ventas en el período.</div>'; return; }
+  const order = [1, 2, 3, 4, 5, 6, 0]; // lunes primero
+  const tot = new Array(7).fill(0), cnt = new Array(7).fill(0);
+  dashSales.forEach(s => { const d = isoToDate(s.sale_date).getDay(); tot[d] += saleTotal(s); cnt[d]++; });
+  // cuántas veces cae cada día en el período (para el promedio)
+  const { from, to } = periodRange();
+  const endEx = periodMode === 'year' ? addDays(to, 1) : to;
+  const lastEx = todayISO() < endEx && todayISO() >= from ? addDays(todayISO(), 1) : endEx;
+  const occ = new Array(7).fill(0);
+  for (let d = from; d < lastEx; d = addDays(d, 1)) occ[isoToDate(d).getDay()]++;
+  const best = order.reduce((b, d) => tot[d] > tot[b] ? d : b, order[0]);
+  const W = insWidth(box), H = 220, PL = 46, PR = 8, PT = 22, PB = 26;
+  const iw = W - PL - PR, ih = H - PT - PB;
+  const sc = yScale(order.map(d => tot[d]), ih, PT);
+  const band = iw / 7, bw = Math.min(46, band * 0.62);
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Ventas por día de la semana">';
+  svg += gridSVG(sc, PL, W - PR);
+  order.forEach((d, i) => {
+    const x = PL + band * i + (band - bw) / 2, y0 = sc.yOf(0), y1 = sc.yOf(tot[d]);
+    svg += '<path d="' + barPath(x, bw, y0, y1) + '" fill="' + INS_GREEN + '"' + (d === best ? '' : ' fill-opacity="0.55"') + '/>';
+    svg += '<text x="' + fx(x + bw / 2) + '" y="' + (H - 7) + '" fill="' + (d === best ? '#f2f5f9' : INS_AXIS) + '" font-size="11"' + (d === best ? ' font-weight="700"' : '') + ' text-anchor="middle">' + DIAS_SEM[d] + '</text>';
+    if (d === best && tot[d] > 0) svg += '<text x="' + fx(x + bw / 2) + '" y="' + fx(y1 - 7) + '" fill="#f2f5f9" font-size="11" font-weight="700" text-anchor="middle">' + axFmtK(tot[d]) + '</text>';
+    const prom = occ[d] ? tot[d] / occ[d] : 0;
+    const tip = '<b>' + DIAS_SEM_LONG[d] + (d === best && tot[d] > 0 ? ' · mejor día' : '') + '</b><br>Ventas: <b>' + fmtMoney(tot[d]) + '</b><br>' +
+      cnt[d] + (cnt[d] === 1 ? ' venta' : ' ventas') + (occ[d] ? '<br><span class="dim">Promedio por ' + DIAS_SEM_LONG[d].toLowerCase() + ': ' + fmtMoney(prom) + ' (' + occ[d] + ' en el período)</span>' : '');
+    svg += '<rect x="' + fx(PL + band * i) + '" y="' + PT + '" width="' + fx(band) + '" height="' + ih + '" fill="transparent"' + tipAttr(tip) + '/>';
+  });
+  svg += '</svg>';
+  const note = tot[best] > 0 ? '<div class="muted ins-note">El día que más vendes es el <b style="color:var(--text)">' + DIAS_SEM_LONG[best].toLowerCase() + '</b>. La barra más clara es el mejor día; toca una barra para ver el promedio.</div>' : '';
+  box.innerHTML = svg + note;
+}
+
+/* ---------- 4. Publicidad frente a ganancia (solo dueño) ---------- */
+function renderAdsChart() {
+  const box = $('ads-chart'), leg = $('ads-legend'), note = $('ads-note');
+  if (sellerFilterId) {
+    leg.innerHTML = ''; note.textContent = '';
+    box.innerHTML = '<div class="muted ins-note">Quita el filtro de vendedor para ver la publicidad frente a la ganancia de todo el negocio.</div>';
+    return;
+  }
+  const { from, to } = periodRange();
+  const span = periodMode === 'day' ? 1 : daysBetween(from, periodMode === 'year' ? addDays(to, 1) : to);
+  const byMonth = span > 62;
+  $('ads-eyebrow').textContent = periodMode === 'day' ? 'Este día' : byMonth ? 'Por mes' : 'Por semana';
+  // semana = lunes a domingo; etiqueta con el lunes (o el inicio del período)
+  const keyOf = iso => {
+    if (byMonth) return iso.slice(0, 7);
+    if (periodMode === 'day') return iso;
+    const wd = (isoToDate(iso).getDay() + 6) % 7;
+    const mon = addDays(iso, -wd);
+    return mon < from ? from : mon;
+  };
+  const agg = {};
+  const get = k => agg[k] || (agg[k] = { ad: 0, gross: 0 });
+  Object.keys(dashAd).forEach(d => { get(keyOf(d)).ad += dashAd[d]; });
+  dashSales.forEach(s => { get(keyOf(s.sale_date)).gross += saleNetOf(s, {}); });
+  const keys = Object.keys(agg).sort();
+  if (!keys.length || keys.every(k => !agg[k].ad && !agg[k].gross)) {
+    leg.innerHTML = ''; note.textContent = '';
+    box.innerHTML = '<div class="empty">Sin ventas ni publicidad en el período.</div>'; return;
+  }
+  leg.innerHTML = '<span class="key"><span class="sw" style="background:' + INS_PROFIT + '"></span>Ganancia antes de publicidad</span>' +
+    '<span class="key"><span class="sw" style="background:' + INS_ADS + '"></span>Publicidad</span>';
+  const labelOf = k => byMonth ? MESES[Number(k.slice(5, 7)) - 1] + (new Set(keys.map(x => x.slice(0, 4))).size > 1 ? " '" + k.slice(2, 4) : '')
+    : shortDM(k);
+  const W = insWidth(box), H = 220, PL = 46, PR = 8, PT = 10, PB = 26;
+  const iw = W - PL - PR, ih = H - PT - PB;
+  const sc = yScale(keys.flatMap(k => [agg[k].ad, agg[k].gross]), ih, PT);
+  const band = iw / keys.length, bw = Math.min(30, (band * 0.7 - 2) / 2);
+  const showEvery = keys.length > 8 && W < 480 ? 2 : 1;
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Publicidad frente a ganancia">';
+  svg += gridSVG(sc, PL, W - PR);
+  let totAd = 0, totGross = 0;
+  keys.forEach((k, i) => {
+    const a = agg[k]; totAd += a.ad; totGross += a.gross;
+    const cx = PL + band * i + band / 2, y0 = sc.yOf(0);
+    const gx = cx - bw - 1, ax = cx + 1;
+    svg += '<path d="' + barPath(gx, bw, y0, sc.yOf(a.gross)) + '" fill="' + (a.gross < 0 ? INS_NEG : INS_PROFIT) + '"/>';
+    svg += '<path d="' + barPath(ax, bw, y0, sc.yOf(a.ad)) + '" fill="' + INS_ADS + '"/>';
+    if (i % showEvery === 0) svg += '<text x="' + fx(cx) + '" y="' + (H - 7) + '" fill="' + INS_AXIS + '" font-size="11" text-anchor="middle">' + esc(labelOf(k)) + '</text>';
+    const net = a.gross - a.ad;
+    const head = byMonth ? MESES_LONG[Number(k.slice(5, 7)) - 1] + ' ' + k.slice(0, 4) : periodMode === 'day' ? fmtDMY(k) : 'Semana del ' + shortDM(k);
+    const tip = '<b>' + esc(head) + '</b><br>' + tipKey(INS_PROFIT) + 'Ganancia antes de publicidad: <b>' + fmtSigned(a.gross) + '</b><br>' +
+      tipKey(INS_ADS) + 'Publicidad: <b>' + fmtMoney(a.ad) + '</b><br>Queda: <b>' + fmtSigned(net) + '</b>' +
+      (a.ad > 0 ? '<br><span class="dim">Cada RD$1 en publicidad: RD$' + (a.gross / a.ad).toFixed(2) + ' de ganancia</span>' : '');
+    svg += '<rect x="' + fx(PL + band * i) + '" y="' + PT + '" width="' + fx(band) + '" height="' + ih + '" fill="transparent"' + tipAttr(tip) + '/>';
+  });
+  svg += '</svg>';
+  box.innerHTML = svg;
+  note.innerHTML = 'En el período: ganancia antes de publicidad <b style="color:var(--text)">' + fmtSigned(totGross) + '</b>, publicidad <b style="color:var(--text)">' +
+    fmtMoney(totAd) + '</b>' + (totAd > 0 ? ' · cada RD$1 en publicidad dejó <b style="color:var(--text)">RD$' + (totGross / totAd).toFixed(2) + '</b> de ganancia' : '') +
+    '. La ganancia incluye tus ventas completas y tu 50% de las ventas de los vendedores.';
+}
+
+function renderInsights() {
+  const own = isOwner();
+  $('sellers-card').classList.toggle('hidden', !own);
+  $('ads-card').classList.toggle('hidden', !own);
+  renderComparison();
+  if (own) { renderSellersChart(); renderAdsChart(); }
+  renderTopChart();
+  renderWeekdayChart();
 }
 
 function renderAnalysis() {
@@ -1878,6 +2315,22 @@ function bindAll() {
       chartMetric = p.dataset.m;
       renderChart();
     });
+
+  $('sellers-metric-pills').querySelectorAll('.pill').forEach(p =>
+    p.onclick = () => {
+      $('sellers-metric-pills').querySelectorAll('.pill').forEach(x => x.classList.remove('active'));
+      p.classList.add('active');
+      sellersMetric = p.dataset.m;
+      renderSellersChart();
+    });
+  $('top-metric-pills').querySelectorAll('.pill').forEach(p =>
+    p.onclick = () => {
+      $('top-metric-pills').querySelectorAll('.pill').forEach(x => x.classList.remove('active'));
+      p.classList.add('active');
+      topMetric = p.dataset.m;
+      renderTopChart();
+    });
+  bindInsTips();
 
   bindSaleForm();
 }

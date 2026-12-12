@@ -220,6 +220,79 @@
           </div>
         </div>
 
+        <!-- Gráficos de análisis: solo leen las ventas y la publicidad ya registradas -->
+        <div class="card" id="cmp-card">
+          <div class="chart-head">
+            <div>
+              <div class="eyebrow" id="cmp-eyebrow">Frente al período anterior</div>
+              <div class="card-title">Comparación con el período anterior</div>
+            </div>
+            <span class="unit">RD$</span>
+          </div>
+          <div class="cmp-tiles" id="cmp-tiles"></div>
+          <div class="ins-legend" id="cmp-legend"></div>
+          <div class="ins-chart" id="cmp-chart"></div>
+        </div>
+
+        <div class="ins-grid">
+          <div class="card owner-only" id="sellers-card">
+            <div class="chart-head">
+              <div>
+                <div class="eyebrow">Por vendedor</div>
+                <div class="card-title">Ventas por vendedor</div>
+              </div>
+              <span class="unit">RD$</span>
+            </div>
+            <div class="chart-controls">
+              <div class="pills pills-sm" id="sellers-metric-pills">
+                <button class="pill active" data-m="sales">Ventas</button>
+                <button class="pill" data-m="profit">Ganancia</button>
+              </div>
+            </div>
+            <div id="sellers-chart"></div>
+          </div>
+
+          <div class="card" id="weekday-card">
+            <div class="chart-head">
+              <div>
+                <div class="eyebrow">Ventas por día de la semana</div>
+                <div class="card-title">Mejor día de la semana</div>
+              </div>
+              <span class="unit">RD$</span>
+            </div>
+            <div class="ins-chart" id="weekday-chart"></div>
+          </div>
+
+          <div class="card" id="topchart-card">
+            <div class="chart-head">
+              <div>
+                <div class="eyebrow">Los 10 primeros</div>
+                <div class="card-title">Productos más vendidos</div>
+              </div>
+            </div>
+            <div class="chart-controls">
+              <div class="pills pills-sm" id="top-metric-pills">
+                <button class="pill active" data-m="units">Unidades</button>
+                <button class="pill" data-m="profit" id="top-profit-pill">Ganancia</button>
+              </div>
+            </div>
+            <div id="top-chart"></div>
+          </div>
+
+          <div class="card owner-only" id="ads-card">
+            <div class="chart-head">
+              <div>
+                <div class="eyebrow" id="ads-eyebrow">Por semana</div>
+                <div class="card-title">Publicidad frente a ganancia</div>
+              </div>
+              <span class="unit">RD$</span>
+            </div>
+            <div class="ins-legend" id="ads-legend"></div>
+            <div class="ins-chart" id="ads-chart"></div>
+            <div class="muted ins-note" id="ads-note"></div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="panel-head">
             <div>
