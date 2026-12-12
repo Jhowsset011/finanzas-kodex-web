@@ -1410,6 +1410,7 @@ const DIAS_SEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DIAS_SEM_LONG = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 let sellersMetric = 'sales';      // sales | profit
 let topMetric = 'units';          // units | profit
+let weekdayMetric = 'sales';      // sales | profit
 let dashPrevSales = null;         // ventas del período anterior (null = no se pudo cargar)
 let dashPrevAd = {};
 let dashPrevInfo = null;          // { from, to (exclusivo), label, partial }
@@ -1725,11 +1726,16 @@ function renderTopChart() {
 /* ---------- 6. Mejor día de la semana ---------- */
 function renderWeekdayChart() {
   const box = $('weekday-chart');
+  $('weekday-profit-pill').textContent = isOwner() ? 'Ganancia' : 'Mi parte';
   if (periodMode === 'day') { box.innerHTML = '<div class="muted ins-note">Elige mes, año o rango para comparar los días de la semana.</div>'; return; }
   if (!dashSales.length) { box.innerHTML = '<div class="empty">Sin ventas en el período.</div>'; return; }
   const order = [1, 2, 3, 4, 5, 6, 0]; // lunes primero
+  const profit = weekdayMetric === 'profit';
+  const adMap = isOwner() ? adPortionMap() : {};
+  const valOf = profit ? (s => saleNetOf(s, adMap)) : saleTotal;
+  const metricName = profit ? (isOwner() ? 'Ganancia' : 'Mi parte') : 'Ventas';
   const tot = new Array(7).fill(0), cnt = new Array(7).fill(0);
-  dashSales.forEach(s => { const d = isoToDate(s.sale_date).getDay(); tot[d] += saleTotal(s); cnt[d]++; });
+  dashSales.forEach(s => { const d = isoToDate(s.sale_date).getDay(); tot[d] += valOf(s); cnt[d]++; });
   // cuántas veces cae cada día en el período (para el promedio)
   const { from, to } = periodRange();
   const endEx = periodMode === 'year' ? addDays(to, 1) : to;
@@ -1745,16 +1751,16 @@ function renderWeekdayChart() {
   svg += gridSVG(sc, PL, W - PR);
   order.forEach((d, i) => {
     const x = PL + band * i + (band - bw) / 2, y0 = sc.yOf(0), y1 = sc.yOf(tot[d]);
-    svg += '<path d="' + barPath(x, bw, y0, y1) + '" fill="' + INS_GREEN + '"' + (d === best ? '' : ' fill-opacity="0.55"') + '/>';
+    svg += '<path d="' + barPath(x, bw, y0, y1) + '" fill="' + (tot[d] < 0 ? INS_NEG : INS_GREEN) + '"' + (d === best ? '' : ' fill-opacity="0.55"') + '/>';
     svg += '<text x="' + fx(x + bw / 2) + '" y="' + (H - 7) + '" fill="' + (d === best ? '#f2f5f9' : INS_AXIS) + '" font-size="11"' + (d === best ? ' font-weight="700"' : '') + ' text-anchor="middle">' + DIAS_SEM[d] + '</text>';
     if (d === best && tot[d] > 0) svg += '<text x="' + fx(x + bw / 2) + '" y="' + fx(y1 - 7) + '" fill="#f2f5f9" font-size="11" font-weight="700" text-anchor="middle">' + axFmtK(tot[d]) + '</text>';
     const prom = occ[d] ? tot[d] / occ[d] : 0;
-    const tip = '<b>' + DIAS_SEM_LONG[d] + (d === best && tot[d] > 0 ? ' · mejor día' : '') + '</b><br>Ventas: <b>' + fmtMoney(tot[d]) + '</b><br>' +
-      cnt[d] + (cnt[d] === 1 ? ' venta' : ' ventas') + (occ[d] ? '<br><span class="dim">Promedio por ' + DIAS_SEM_LONG[d].toLowerCase() + ': ' + fmtMoney(prom) + ' (' + occ[d] + ' en el período)</span>' : '');
+    const tip = '<b>' + DIAS_SEM_LONG[d] + (d === best && tot[d] > 0 ? ' · mejor día' : '') + '</b><br>' + metricName + ': <b>' + fmtSigned(tot[d]) + '</b><br>' +
+      cnt[d] + (cnt[d] === 1 ? ' venta' : ' ventas') + (occ[d] ? '<br><span class="dim">Promedio por ' + DIAS_SEM_LONG[d].toLowerCase() + ': ' + fmtSigned(prom) + ' (' + occ[d] + ' en el período)</span>' : '');
     svg += '<rect x="' + fx(PL + band * i) + '" y="' + PT + '" width="' + fx(band) + '" height="' + ih + '" fill="transparent"' + tipAttr(tip) + '/>';
   });
   svg += '</svg>';
-  const note = tot[best] > 0 ? '<div class="muted ins-note">El día que más vendes es el <b style="color:var(--text)">' + DIAS_SEM_LONG[best].toLowerCase() + '</b>. La barra más clara es el mejor día; toca una barra para ver el promedio.</div>' : '';
+  const note = tot[best] > 0 ? '<div class="muted ins-note">' + (profit ? 'El día que más ganancia te deja es el' : 'El día que más vendes es el') + ' <b style="color:var(--text)">' + DIAS_SEM_LONG[best].toLowerCase() + '</b>.' + (profit && isOwner() ? ' De tus ventas cuenta el margen menos la publicidad; de los vendedores, tu 50%.' : '') + ' La barra más clara es el mejor día; toca una barra para ver el promedio.</div>' : '';
   box.innerHTML = svg + note;
 }
 
@@ -2329,6 +2335,13 @@ function bindAll() {
       p.classList.add('active');
       topMetric = p.dataset.m;
       renderTopChart();
+    });
+  $('weekday-metric-pills').querySelectorAll('.pill').forEach(p =>
+    p.onclick = () => {
+      $('weekday-metric-pills').querySelectorAll('.pill').forEach(x => x.classList.remove('active'));
+      p.classList.add('active');
+      weekdayMetric = p.dataset.m;
+      renderWeekdayChart();
     });
   bindInsTips();
 

@@ -255,10 +255,16 @@
           <div class="card" id="weekday-card">
             <div class="chart-head">
               <div>
-                <div class="eyebrow">Ventas por día de la semana</div>
+                <div class="eyebrow">Por día de la semana</div>
                 <div class="card-title">Mejor día de la semana</div>
               </div>
               <span class="unit">RD$</span>
+            </div>
+            <div class="chart-controls">
+              <div class="pills pills-sm" id="weekday-metric-pills">
+                <button class="pill active" data-m="sales">Ventas</button>
+                <button class="pill" data-m="profit" id="weekday-profit-pill">Ganancia</button>
+              </div>
             </div>
             <div class="ins-chart" id="weekday-chart"></div>
           </div>
