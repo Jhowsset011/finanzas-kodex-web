@@ -109,11 +109,11 @@ function dbError(err, fallback) {
 
 /* Profit math:
    margin      = qty*price - qty*cost - shipping
-   sellerShare = margin / 2            (ad spend NEVER touches sellers)
+   sellerShare = margin / 2
    ownerNet (seller sale) = share
-   ownerNet (own sale)    = margin - adPortion(date)
-   adPortion(date) = ad_spend[date] / nº ventas DEL DUEÑO ese día
-   (advertising is absorbed entirely by the owner's own sales) */
+   ownerNet (own sale)    = margin
+   La publicidad (ad_spend) se registra y se muestra como información, pero NO se resta
+   de la ganancia (cambio pedido por el dueño, 2026-12). Ningún dato guardado cambia. */
 /* Margen por fórmula de la venta:
    v2 (formula_version = 2, ventas nuevas desde 2026-10-26): venta − compra − ayuda.
    El envío NO suma ni resta. La ayuda sale de la ganancia total antes del 50/50.
@@ -681,13 +681,10 @@ function saleCardHTML(s, opts) {
   if (isOwner()) {
     const isOwn = s.seller_id === profile.id;
     if (isOwn) {
-      const adP = opts.adPortion || 0;
-      const net = margin - adP;
+      // la publicidad ya no se resta de la ganancia (solo se registra como información)
       nums =
-        '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div>' +
-        '<div class="sn-label" style="margin-top:8px">Publicidad asignada</div><div class="sn-value">−' + fmtMoney(adP) + '</div></div>' +
-        '<div style="text-align:right"><div class="sn-label">Ganancia</div><div class="sn-value">' + money(margin) + '</div>' +
-        '<div class="sn-label" style="margin-top:8px">Ganancia neta</div><div class="sn-value green">' + money(net) + '</div></div>';
+        '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div></div>' +
+        '<div style="text-align:right"><div class="sn-label">Ganancia neta</div><div class="sn-value green">' + money(margin) + '</div></div>';
     } else {
       // seller's sale: ad spend never applies — owner's half, no ad rows
       nums =
@@ -764,12 +761,9 @@ function batchCardHTML(group) {
   let nums;
   if (isOwner()) {
     if (first.seller_id === profile.id) {
-      const net = margin - ad;
       nums =
-        '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div>' +
-        '<div class="sn-label" style="margin-top:8px">Publicidad asignada</div><div class="sn-value">−' + fmtMoney(ad) + '</div></div>' +
-        '<div style="text-align:right"><div class="sn-label">Ganancia</div><div class="sn-value">' + money(margin) + '</div>' +
-        '<div class="sn-label" style="margin-top:8px">Ganancia neta</div><div class="sn-value green">' + money(net) + '</div></div>';
+        '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div></div>' +
+        '<div style="text-align:right"><div class="sn-label">Ganancia neta</div><div class="sn-value green">' + money(margin) + '</div></div>';
     } else {
       nums =
         '<div><div class="sn-label">Venta</div><div class="sn-value">' + fmtMoney(venta) + '</div></div>' +
@@ -1254,16 +1248,13 @@ function renderStats() {
       return a + (Number(s.quantity) || 0) * costOf(s);
     }, 0);
     const envios = dashSales.reduce((a, s) => a + (Number(s.shipping_cost_dop) || 0), 0);
-    const adMap = adPortionMap();
     const adTotal = Object.keys(dashAd).reduce((a, d) => a + dashAd[d], 0);
-    const adAssigned = dashSales.reduce((a, s) => a + (s.seller_id === profile.id ? (adMap[s.sale_date] || 0) : 0), 0);
-    const adUnassigned = adTotal - adAssigned;
     let net = 0;
     dashSales.forEach(s => {
       const p = productById(s.product_id);
       const m = marginOf(s);
-      // ad spend is deducted ONLY from the owner's own sales
-      net += s.seller_id === profile.id ? m - (adMap[s.sale_date] || 0) : m / 2;
+      // la publicidad NO se resta: venta propia = margen; venta de vendedor = tu 50%
+      net += s.seller_id === profile.id ? m : m / 2;
     });
     const marginPct = ventas > 0 ? (net / ventas * 100) : 0;
     const nPend = dashSales.filter(costPending).length;
@@ -1271,7 +1262,7 @@ function renderStats() {
       statHTML('Ventas', fmtMoney(ventas), n + ' ventas · ' + units + ' unidades') +
       statHTML('Costo productos', fmtMoney(costo), '') +
       statHTML('Envíos', fmtMoney(envios), '') +
-      statHTML('Publicidad', fmtMoney(adTotal), fmtMoney(adUnassigned) + ' en días sin ventas') +
+      statHTML('Publicidad', fmtMoney(adTotal), 'Informativa: no se resta de la ganancia') +
       statHTML('Ganancia neta', (net < 0 ? '−' : '') + fmtMoney(Math.abs(net)),
         'Margen ' + marginPct.toFixed(1) + '%' + (nPend ? ' · ' + nPend + ' con costo pendiente' : ''), net < 0 ? 'red' : '');
   } else {
@@ -1300,12 +1291,12 @@ function statHTML(label, value, sub, cls) {
 }
 
 /* Net profit of one sale, same logic as the dashboard cards:
-   owner's own sale -> margin - adPortion; seller's sale -> margin/2 (owner view);
+   owner's own sale -> margin (la publicidad no se resta); seller's sale -> margin/2 (owner view);
    seller view -> margin/2 */
 function saleNetOf(s, adMap) {
   const p = productById(s.product_id);
   const m = marginOf(s);
-  if (isOwner()) return s.seller_id === profile.id ? m - (adMap[s.sale_date] || 0) : m / 2;
+  if (isOwner()) return s.seller_id === profile.id ? m : m / 2;  // la publicidad no se resta
   return m / 2;
 }
 
@@ -1694,7 +1685,7 @@ function renderSellersChart() {
       '<br>Tu ganancia: <b>' + fmtSigned(r.net) + '</b><br><span class="dim">' + r.n + (r.n === 1 ? ' venta' : ' ventas') + ' · ' + r.units + ' unidades</span>'
   })), v => fmtSigned(v)) +
   '<div class="muted ins-note">' + (sellersMetric === 'profit'
-    ? 'Ganancia que te queda: de tus ventas, el margen menos la publicidad; de los vendedores, tu 50%.'
+    ? 'Ganancia que te queda: de tus ventas, el margen completo; de los vendedores, tu 50%. La publicidad no se resta.'
     : 'Toca una barra para ver el detalle.') + '</div>';
 }
 
@@ -1760,7 +1751,7 @@ function renderWeekdayChart() {
     svg += '<rect x="' + fx(PL + band * i) + '" y="' + PT + '" width="' + fx(band) + '" height="' + ih + '" fill="transparent"' + tipAttr(tip) + '/>';
   });
   svg += '</svg>';
-  const note = tot[best] > 0 ? '<div class="muted ins-note">' + (profit ? 'El día que más ganancia te deja es el' : 'El día que más vendes es el') + ' <b style="color:var(--text)">' + DIAS_SEM_LONG[best].toLowerCase() + '</b>.' + (profit && isOwner() ? ' De tus ventas cuenta el margen menos la publicidad; de los vendedores, tu 50%.' : '') + ' La barra más clara es el mejor día; toca una barra para ver el promedio.</div>' : '';
+  const note = tot[best] > 0 ? '<div class="muted ins-note">' + (profit ? 'El día que más ganancia te deja es el' : 'El día que más vendes es el') + ' <b style="color:var(--text)">' + DIAS_SEM_LONG[best].toLowerCase() + '</b>.' + (profit && isOwner() ? ' De tus ventas cuenta el margen completo; de los vendedores, tu 50%.' : '') + ' La barra más clara es el mejor día; toca una barra para ver el promedio.</div>' : '';
   box.innerHTML = svg + note;
 }
 
@@ -1793,7 +1784,7 @@ function renderAdsChart() {
     leg.innerHTML = ''; note.textContent = '';
     box.innerHTML = '<div class="empty">Sin ventas ni publicidad en el período.</div>'; return;
   }
-  leg.innerHTML = '<span class="key"><span class="sw" style="background:' + INS_PROFIT + '"></span>Ganancia antes de publicidad</span>' +
+  leg.innerHTML = '<span class="key"><span class="sw" style="background:' + INS_PROFIT + '"></span>Ganancia</span>' +
     '<span class="key"><span class="sw" style="background:' + INS_ADS + '"></span>Publicidad</span>';
   const labelOf = k => byMonth ? MESES[Number(k.slice(5, 7)) - 1] + (new Set(keys.map(x => x.slice(0, 4))).size > 1 ? " '" + k.slice(2, 4) : '')
     : shortDM(k);
@@ -1812,18 +1803,17 @@ function renderAdsChart() {
     svg += '<path d="' + barPath(gx, bw, y0, sc.yOf(a.gross)) + '" fill="' + (a.gross < 0 ? INS_NEG : INS_PROFIT) + '"/>';
     svg += '<path d="' + barPath(ax, bw, y0, sc.yOf(a.ad)) + '" fill="' + INS_ADS + '"/>';
     if (i % showEvery === 0) svg += '<text x="' + fx(cx) + '" y="' + (H - 7) + '" fill="' + INS_AXIS + '" font-size="11" text-anchor="middle">' + esc(labelOf(k)) + '</text>';
-    const net = a.gross - a.ad;
     const head = byMonth ? MESES_LONG[Number(k.slice(5, 7)) - 1] + ' ' + k.slice(0, 4) : periodMode === 'day' ? fmtDMY(k) : 'Semana del ' + shortDM(k);
-    const tip = '<b>' + esc(head) + '</b><br>' + tipKey(INS_PROFIT) + 'Ganancia antes de publicidad: <b>' + fmtSigned(a.gross) + '</b><br>' +
-      tipKey(INS_ADS) + 'Publicidad: <b>' + fmtMoney(a.ad) + '</b><br>Queda: <b>' + fmtSigned(net) + '</b>' +
+    const tip = '<b>' + esc(head) + '</b><br>' + tipKey(INS_PROFIT) + 'Ganancia: <b>' + fmtSigned(a.gross) + '</b><br>' +
+      tipKey(INS_ADS) + 'Publicidad: <b>' + fmtMoney(a.ad) + '</b>' +
       (a.ad > 0 ? '<br><span class="dim">Cada RD$1 en publicidad: RD$' + (a.gross / a.ad).toFixed(2) + ' de ganancia</span>' : '');
     svg += '<rect x="' + fx(PL + band * i) + '" y="' + PT + '" width="' + fx(band) + '" height="' + ih + '" fill="transparent"' + tipAttr(tip) + '/>';
   });
   svg += '</svg>';
   box.innerHTML = svg;
-  note.innerHTML = 'En el período: ganancia antes de publicidad <b style="color:var(--text)">' + fmtSigned(totGross) + '</b>, publicidad <b style="color:var(--text)">' +
+  note.innerHTML = 'En el período: ganancia <b style="color:var(--text)">' + fmtSigned(totGross) + '</b>, publicidad <b style="color:var(--text)">' +
     fmtMoney(totAd) + '</b>' + (totAd > 0 ? ' · cada RD$1 en publicidad dejó <b style="color:var(--text)">RD$' + (totGross / totAd).toFixed(2) + '</b> de ganancia' : '') +
-    '. La ganancia incluye tus ventas completas y tu 50% de las ventas de los vendedores.';
+    '. La ganancia incluye tus ventas completas y tu 50% de las ventas de los vendedores; la publicidad no se le resta.';
 }
 
 function renderInsights() {
@@ -1854,8 +1844,8 @@ function renderAnalysis() {
     const m = marginOf(s);
     let net;
     if (isOwner()) {
-      // ad spend is deducted ONLY from the owner's own sales
-      net = s.seller_id === profile.id ? m - (adMap[s.sale_date] || 0) : m / 2;
+      // la publicidad no se resta de la ganancia
+      net = s.seller_id === profile.id ? m : m / 2;
     } else {
       net = m / 2;
     }
@@ -2026,16 +2016,16 @@ function exportSales() {
   let head, lines;
   if (isOwner()) {
     head = ['Fecha', 'Vendedor', 'Producto', 'Cantidad', 'Precio', 'Venta', 'Costo (unidad)', 'Envío', 'Ayuda envío',
-      'Publicidad asignada', 'Ganancia', 'Parte del vendedor', 'Tu ganancia neta', 'Pagado', 'Nota', 'Factura'];
+      'Ganancia', 'Parte del vendedor', 'Tu ganancia neta', 'Pagado', 'Nota', 'Factura'];
     lines = sorted.map(s => {
       const p = productById(s.product_id), seller = sellerById(s.seller_id);
       const own = s.seller_id === profile.id, pend = costPending(s);
       const qty = Number(s.quantity) || 0, price = Number(s.unit_sale_price_dop) || 0;
-      const m = marginOf(s), ad = own ? (adMap[s.sale_date] || 0) : 0;
+      const m = marginOf(s);
       return [fmtDMY(s.sale_date), seller ? seller.name : '', p ? p.name : 'Producto', qty, num2(price), num2(qty * price),
         pend ? PEND : num2(costOf(s)), num2(s.shipping_cost_dop), num2(s.shipping_help_dop),
-        own ? num2(ad) : '', pend ? PEND : num2(m), own ? '' : (pend ? PEND : num2(m / 2)),
-        pend ? PEND : num2(own ? m - ad : m / 2), own ? '' : (s.paid ? 'Sí' : 'No'), s.description || '', invoiceNum(s)];
+        pend ? PEND : num2(m), own ? '' : (pend ? PEND : num2(m / 2)),
+        pend ? PEND : num2(own ? m : m / 2), own ? '' : (s.paid ? 'Sí' : 'No'), s.description || '', invoiceNum(s)];
     });
   } else {
     head = ['Fecha', 'Producto', 'Cantidad', 'Precio', 'Venta', 'Mi parte (50%)', 'Pagado', 'Nota'];
