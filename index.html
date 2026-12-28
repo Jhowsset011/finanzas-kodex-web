@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Finanzas KODEX</title>
 <link rel="stylesheet" href="styles.css?v=20261223a">
-<link rel="stylesheet" href="admin-erp.css?v=20261228d">
+<link rel="stylesheet" href="admin-erp.css?v=20261228e">
 </head>
 <body>
 
@@ -48,7 +48,11 @@
       <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>
       <span>Dashboard</span>
     </button>
-    <button class="nav-btn hidden" id="nav-capital"><svg viewBox="0 0 24 24"><path d="M3 18h18M4 15l5-5 4 3 7-8M15 5h5v5"/></svg><span>Admin</span></button>
+    <button class="nav-btn hidden" id="nav-capital" aria-expanded="false" aria-controls="ka-admin-menu"><svg viewBox="0 0 24 24"><path d="M3 18h18M4 15l5-5 4 3 7-8M15 5h5v5"/></svg><span>Admin</span><span class="ka-admin-chevron" aria-hidden="true"></span></button>
+    <div id="ka-admin-menu" class="hidden" role="group" aria-label="Módulos de administración">
+      <div class="ka-menu-head"><span>Administración</span><button type="button" id="ka-collapse" aria-label="Ocultar menú de administración" title="Ocultar menú">‹</button></div>
+      <div id="ka-tabs" class="ka-menu"></div>
+    </div>
   </nav>
 
   <main class="main">
@@ -380,14 +384,9 @@
 
       <section id="fc-view" class="hidden" aria-label="Administración KODEX">
         <div class="ka-shell" id="ka-shell">
-          <aside class="ka-sidebar" aria-label="Menú de administración">
-            <div class="ka-brand"><span class="ka-brand-mark"></span><div class="ka-brand-text"><strong>KODEX ADMIN</strong><small>Administración privada</small></div><button type="button" id="ka-collapse" aria-label="Plegar menú" aria-expanded="true" aria-controls="ka-tabs" title="Plegar menú">‹</button></div>
-            <nav id="ka-tabs" class="ka-menu" aria-label="Módulos administrativos"></nav>
-          </aside>
           <div class="ka-workspace">
-            <div class="ka-mobile-menu"><label for="ka-mobile-nav">Módulo</label><select id="ka-mobile-nav"></select></div>
             <header class="ka-screen-head">
-              <div><div class="ka-breadcrumb" id="ka-breadcrumb">Administración</div><h1 id="ka-title">Resumen ejecutivo</h1><p id="ka-subtitle" class="muted"></p></div>
+              <div><div class="ka-breadcrumb" id="ka-breadcrumb">Administración</div><h1 id="ka-title" tabindex="-1">Resumen ejecutivo</h1><p id="ka-subtitle" class="muted"></p></div>
               <div class="ka-screen-tools">
                 <label class="field ka-period"><span>Período</span><input type="month" id="fc-month" required></label>
                 <input type="hidden" id="ka-month">
@@ -545,8 +544,8 @@
 
 <!-- @supabase/supabase-js 2.120.0 (MIT), copia fija dentro del sitio: no depende de un CDN externo -->
 <script src="vendor/supabase-js-2.120.0.js"></script>
-<script src="finance-control.js?v=20261228d"></script>
-<script src="admin-erp.js?v=20261228d"></script>
+<script src="finance-control.js?v=20261228e"></script>
+<script src="admin-erp.js?v=20261228e"></script>
 <script src="app.js?v=20261228b"></script>
 </body>
 </html>
