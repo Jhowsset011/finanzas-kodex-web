@@ -42,6 +42,7 @@ function fcShow() {
   if(!$('fc-close-date').value) $('fc-close-date').value=todayISO();
   $('ka-month').value=$('fc-month').value;
   kaOpen();
+  kaSetCollapsed(false);
 }
 function fcPeriod() {
   const m=$('fc-month').value, today=todayISO();
@@ -162,7 +163,7 @@ async function fcSave(e,button,action) {
 function fcDate(id) {const d=$(id).value; if(!d||d>todayISO()||!$(id).checkValidity()) throw Error('Fecha inválida o futura.'); return d;}
 function fcBind() {
   kaBind();
-  $('nav-capital').onclick=fcShow;
+  $('nav-capital').onclick=()=>{if(!isOwner())return;if($('fc-view').classList.contains('hidden'))fcShow();else kaSetCollapsed(!$('ka-admin-menu').classList.contains('hidden'));};
   $('fc-month').max=todayISO().slice(0,7);
   $('fc-month').onchange=()=>{fcFilters={};fcClearEdit();fcToggleMovement(false);fcToggleClose(false);$('ka-month').value=$('fc-month').value;kaData=null;kaRefreshActive();};
   $('fc-refresh').onclick=()=>{kaData=null;kaRefreshActive();};
