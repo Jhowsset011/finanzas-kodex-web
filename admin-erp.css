@@ -158,3 +158,17 @@
  #ka-admin-menu .ka-group-links .ka-nav-link{min-height:40px;font-size:13px}
 }
 @media print{#ka-admin-menu{display:none!important}#view-main:has(#fc-view:not(.hidden))>.main{margin-left:0!important}}
+
+/* V5 · single purchase operation; scoped to Admin. */
+#fc-view .ka-purchase-sync{grid-column:1/-1;border:1px solid #30503e;border-radius:11px;background:#111d18;padding:15px;min-width:0}
+#fc-view .ka-purchase-sync>h2{margin-bottom:13px}
+#fc-view .ka-purchase-summary .ka-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#fc-view .ka-purchase-summary .ka-stat{padding:10px;background:#0f1915}
+#fc-view .ka-purchase-summary .s-value{font-size:clamp(15px,2vw,20px)}
+#fc-view .ka-purchase-summary>p{margin-top:6px}
+#fc-view .ka-purchase-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:15px}
+#fc-view .ka-purchase-fields>p,#fc-view .ka-purchase-fields>label:first-child,#fc-view .ka-confirm-distinct{grid-column:1/-1}
+#fc-view .ka-confirm-distinct{display:flex;align-items:flex-start;gap:8px;color:#f3d69b;font-size:12px}
+#fc-view .ka-confirm-distinct input{margin-top:3px;accent-color:var(--green)}
+#fc-view .ka-purchase-fields select{width:100%}
+@media(max-width:480px){#fc-view .ka-purchase-fields{grid-template-columns:1fr}#fc-view .ka-purchase-summary .ka-stats{grid-template-columns:1fr}}
