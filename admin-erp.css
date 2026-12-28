@@ -1,0 +1,15 @@
+/* Scoped styles: never affect legacy sales, history or seller UI. */
+#ka-panel .ka-tabs {display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 22px}
+#ka-panel .ka-tabs .pill {white-space:normal;text-align:left}
+#ka-panel .ka-form {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;align-items:end;margin:16px 0 24px}
+#ka-panel .ka-form .field {margin:0}
+#ka-panel .ka-form button {align-self:end}
+#ka-panel .ka-actions {display:flex;gap:6px;flex-wrap:wrap}
+#ka-panel .ka-actions .btn {padding:6px 10px;font-size:12px}
+#ka-panel .ka-stats {grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
+#ka-panel .ka-stats .stat .s-value {overflow-wrap:anywhere;font-size:22px}
+#ka-panel h2 {margin:18px 0 10px}
+#ka-panel #ka-content>button,#ka-panel #ka-content>select {margin:6px 8px 6px 0}
+#ka-panel table {margin-bottom:16px}
+#ka-panel .muted {line-height:1.5}
+@media print {body:has(#ka-panel:not(.hidden)) #fc-view > :not(#ka-panel){display:none!important} #ka-panel #ka-tabs,#ka-panel #ka-refresh,#ka-panel>label,#ka-panel #ka-status{display:none!important}}
