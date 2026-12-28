@@ -29,7 +29,7 @@ const KA_GROUPS=[
 ];
 const KA_SUBTITLES={overview:'Indicadores, alertas y decisiones del negocio.',finance:'Resultados del período, capital y retiros.',movements:'Gestiona los movimientos reales de dinero.',cashflow:'Entradas, salidas y diferencias por conciliar.',closings:'Registra los saldos reales del negocio al cierre.',budget:'Define y controla tus retiros personales.',inventory:'Control del inventario físico y necesidades de reposición.',suppliers:'Contactos y condiciones de compra.',purchases:'Órdenes, abonos y cuentas pendientes.',customers:'Seguimiento comercial de clientes.',warranties:'Casos de servicio y seguimiento.',documents:'Documentos comerciales internos, no fiscales.',campaigns:'Inversión y rentabilidad de campañas registradas.',pricing:'Estima precios y ganancias sin alterar las ventas.',competition:'Consulta observaciones de precios del mercado.',sellers:'Solo consulta; las ventas, pagos y comisiones originales se mantienen intactos.',accounting:'Estado de resultados y balance administrativo estimados.',goals:'Define objetivos y revisa su cumplimiento.',assistant:'Identifica prioridades a partir de tus registros.',reports:'Descarga datos administrativos y reportes.',audit:'Consulta los cambios en las tablas administrativas.'};
 const KA_TABLES=Object.keys(KA_CONFIG);
-let kaTab='overview', kaData=null, kaEditId=null, kaVersion=0, kaCreateOpen=false, kaSearch='', kaDetailsId=null;
+let kaTab='overview', kaData=null, kaEditId=null, kaVersion=0, kaCreateOpen=false, kaSearch='', kaDetailsId=null, kaFilters={}, kaChartMetric='capital';
 const kaN=x=>Number(x)||0, kaM=x=>fmtMoney(x), kaSum=(a,f)=>a.reduce((s,r)=>s+f(r),0);
 const kaMoneyField=k=>/cost|price|spend|revenue|margin|paid|extras|target/.test(k);
 const kaMonth=()=> $('ka-month').value;
@@ -38,7 +38,7 @@ const kaAge=d=>Math.floor((Date.parse(todayISO())-Date.parse(d))/86400000);
 const kaDue=r=>Math.max(0,r.quantity*kaN(r.unit_cost)+kaN(r.extras)-kaN(r.paid));
 const kaStatus=(msg,err=false)=>{$('ka-status').textContent=msg;$('ka-status').classList.toggle('error',err);};
 function kaReset(){
- kaVersion++;kaData=null;kaEditId=null;kaTab='overview';kaCreateOpen=false;kaDetailsId=null;kaSearch='';
+ kaCloseEditor();kaVersion++;kaData=null;kaEditId=null;kaTab='overview';kaCreateOpen=false;kaDetailsId=null;kaSearch='';kaFilters={};kaChartMetric='capital';
  if($('ka-panel')){$('ka-content').replaceChildren();$('ka-status').textContent='';$('ka-month').value='';$('ka-panel').classList.remove('hidden');$('fc-pages').classList.add('hidden');}
 }
 function kaUpdateNav(){
@@ -54,7 +54,7 @@ function kaRefreshActive(){
 }
 function kaSelectTab(t){
  if(!isOwner()||!KA_TABS[t])return;
- kaTab=t;kaEditId=null;kaCreateOpen=false;kaSearch='';kaDetailsId=null;
+ kaCloseEditor();kaTab=t;kaEditId=null;kaCreateOpen=false;kaSearch='';kaDetailsId=null;kaFilters={};
  kaUpdateNav();
  const finance=KA_FINANCE_TABS.has(t);
  $('ka-panel').classList.toggle('hidden',finance);$('fc-pages').classList.toggle('hidden',!finance);
@@ -131,7 +131,7 @@ function kaFieldInput(f,r){
  label.append(el);
  if(f.key==='product_ref'&&f.type==='text'){
   const list=kaEl('datalist');list.id='ka-catalog-options';el.setAttribute('list',list.id);
-  productsCache.forEach(p=>{const o=kaEl('option');o.value=String(p.reference||p.id);o.label=p.name;list.append(o);});label.append(list);
+  productsCache.forEach(p=>{const o=kaEl('option');o.value=String(p.reference||p.id);o.label=[p.name,p.category,p.subcategory].filter(Boolean).join(' · ');list.append(o);});label.append(list);el.addEventListener('change',()=>{const p=kaCatalogProduct(el.value);if(p)el.value=String(p.reference||p.id);});
  }
  return label;
 }
@@ -160,30 +160,32 @@ function kaPanel(title,sub){const p=kaEl('section');p.className='card ka-section
 function kaGoButton(label,target,sub,after){const b=kaEl('button');b.type='button';b.className='ka-shortcut';b.append(kaEl('strong',label),kaEl('span',sub));b.onclick=()=>{kaSelectTab(target);if(after)after();};return b;}
 function kaRenderCrud(root,key){
  const c=KA_CONFIG[key],rows=kaData[key],editing=rows.find(r=>r.id===kaEditId);
+ const stats=kaModuleStats(key,rows);if(stats.length)root.append(kaStats(stats));
  const card=kaPanel(),head=kaEl('div');head.className='ka-section-head';
  const heading=kaEl('div');heading.append(kaHeading('Registros'),kaP(c.help||c.title));
- const add=kaEl('button','+ '+KA_NEW[key]);add.type='button';add.className='btn btn-primary';add.onclick=()=>{kaEditId=null;kaCreateOpen=true;kaDetailsId=null;kaRender();$('ka-editor')?.scrollIntoView({block:'nearest',behavior:'smooth'});};head.append(heading,add);card.append(head);
+ const add=kaEl('button','+ '+KA_NEW[key]);add.type='button';add.className='btn btn-primary';add.onclick=()=>{kaEditId=null;kaCreateOpen=true;kaDetailsId=null;kaRender();};head.append(heading,add);card.append(head);
  const toolbar=kaEl('div');toolbar.className='ka-list-toolbar';const search=kaEl('input');search.type='search';search.placeholder='Buscar registros…';search.setAttribute('aria-label','Buscar registros');search.value=kaSearch;
  const count=kaEl('span');count.className='muted';toolbar.append(search,count);card.append(toolbar);
+ const filters=kaEl('div');filters.className='ka-filter-grid';card.append(filters);
  const list=kaEl('div');list.className='ka-list-container';card.append(list);
  const fields=KA_LIST_FIELDS[key].map(k=>c.fields.find(f=>f.key===k)).filter(Boolean);
  const actions=r=>{const div=kaEl('div');div.className='ka-actions';
   const view=kaButton('Ver',()=>{kaDetailsId=kaDetailsId===r.id?null:r.id;kaCreateOpen=false;kaEditId=null;kaRender();$('ka-details')?.scrollIntoView({block:'nearest',behavior:'smooth'});});
-  div.append(view,kaButton('Editar',()=>{kaEditId=r.id;kaCreateOpen=true;kaDetailsId=null;kaRender();$('ka-editor')?.scrollIntoView({block:'nearest',behavior:'smooth'});}),kaButton('Eliminar',async()=>{if(!isOwner()||!confirm('¿Eliminar este registro administrativo?'))return;try{const {error}=await sb.from('admin_'+key).delete().eq('id',r.id);if(error)throw error;kaEditId=null;kaDetailsId=null;kaCreateOpen=false;await kaLoad();}catch(e){toast(dbError(e,'No se pudo eliminar; puede tener registros vinculados.'),true);}}));return div;};
- const renderList=()=>{const q=kaSearch.trim().toLocaleLowerCase('es'),matches=rows.slice().reverse().filter(r=>!q||c.fields.some(f=>String(kaDisplay(f,r)).toLocaleLowerCase('es').includes(q)));count.textContent=matches.length+' de '+rows.length+' registros';
-  if(!matches.length){const empty=kaEl('div');empty.className='ka-empty-state';empty.append(kaEl('strong',q?'No hay coincidencias':'Todavía no hay registros'),kaP(q?'Prueba con otra búsqueda.':'Usa el botón de arriba para agregar el primer registro.'));list.replaceChildren(empty);return;}
-  list.replaceChildren(kaTable([...fields.map(f=>f.label),...(KA_EXTRAS[key]||[]),'Acciones'],matches.map(r=>[...fields.map(f=>kaDisplay(f,r)),...kaExtras(key,r),actions(r)])));};
- search.oninput=()=>{kaSearch=search.value;renderList();};renderList();root.append(card);
+  div.append(view,kaButton('Editar',()=>{kaEditId=r.id;kaCreateOpen=true;kaDetailsId=null;kaRender();}),kaButton('Eliminar',async()=>{if(!isOwner()||!confirm('¿Eliminar este registro administrativo?'))return;try{const {error}=await sb.from('admin_'+key).delete().eq('id',r.id);if(error)throw error;kaEditId=null;kaDetailsId=null;kaCreateOpen=false;await kaLoad();}catch(e){toast(dbError(e,'No se pudo eliminar; puede tener registros vinculados.'),true);}}));return div;};
+ const renderList=()=>{const q=kaSearch.trim().toLocaleLowerCase('es'),matches=rows.slice().reverse().filter(r=>kaMatches(key,r,q,kaFilters));count.textContent=matches.length+' de '+rows.length+' registros';
+  if(!matches.length){const empty=kaEl('div');empty.className='ka-empty-state';empty.append(kaEl('strong',rows.length?'No hay coincidencias':'Todavía no hay registros'),kaP(rows.length?'Prueba con otros filtros.':'Usa el botón de arriba para agregar el primer registro.'));list.replaceChildren(empty);return;}
+  list.replaceChildren(kaTable([...fields.map(f=>f.label),...(KA_EXTRAS[key]||[]),'Acciones'],matches.map(r=>[...fields.map(f=>kaCell(f,r)),...kaExtras(key,r),actions(r)])));};
+ search.oninput=()=>{kaSearch=search.value;renderList();};kaBuildFilters(key,rows,filters,renderList,search);renderList();root.append(card);
  if(kaCreateOpen){
-  const editor=kaPanel();editor.id='ka-editor';editor.classList.add('ka-form-panel');const h=kaEl('div');h.className='ka-section-head';h.append(kaHeading(editing?'Editar registro':KA_NEW[key]),kaButton('Cerrar',()=>{kaCreateOpen=false;kaEditId=null;kaRender();}));editor.append(h);const form=kaEl('form');form.className='ka-form';
+  const editor=kaEl('dialog');editor.id='ka-editor';editor.className='card ka-form-panel';editor.setAttribute('aria-labelledby','ka-editor-title');const dismiss=()=>{kaCreateOpen=false;kaEditId=null;kaCloseEditor();kaRender();};editor.oncancel=e=>{e.preventDefault();if(!save.disabled)dismiss();};const h=kaEl('div');h.className='ka-section-head';const title=kaHeading(editing?'Editar registro':KA_NEW[key]);title.id='ka-editor-title';h.append(title,kaButton('Cerrar',()=>{if(!save.disabled)dismiss();}));editor.append(h);const form=kaEl('form');form.className='ka-form';
   c.fields.forEach(f=>form.append(kaFieldInput(f,editing)));
   if(key==='inventory'&&!editing){const ref=form.elements.namedItem('product_ref'),name=form.elements.namedItem('name'),cost=form.elements.namedItem('unit_cost');ref.addEventListener('change',()=>{const p=productsCache.find(p=>String(p.reference||p.id)===ref.value||String(p.id)===ref.value);if(p){if(!name.value)name.value=p.name||'';if(Number(cost.value)===0)cost.value=String(kaN(p.cost_dop));}});}
-  const save=kaEl('button',editing?'Guardar cambios':'Guardar registro');save.className='btn btn-primary';save.type='submit';const foot=kaEl('div');foot.className='ka-form-actions';foot.append(kaButton('Cancelar',()=>{kaCreateOpen=false;kaEditId=null;kaRender();}),save);form.append(foot);
+  const save=kaEl('button',editing?'Guardar cambios':'Guardar registro');save.className='btn btn-primary';save.type='submit';const foot=kaEl('div');foot.className='ka-form-actions';foot.append(kaButton('Cancelar',()=>{if(!save.disabled)dismiss();}),save);form.append(foot);
   form.onsubmit=async e=>{e.preventDefault();if(!isOwner()||save.disabled)return;save.disabled=true;try{
     const row=kaRecordFromForm(form,c);const query=sb.from('admin_'+key);const {error}=await (editing?query.update(row).eq('id',editing.id):query.insert(row));if(error)throw error;
-    kaEditId=null;kaCreateOpen=false;kaDetailsId=null;await kaLoad();toast('Guardado.');
+    kaEditId=null;kaCreateOpen=false;kaDetailsId=null;kaCloseEditor();await kaLoad();toast('Guardado.');
    }catch(e){toast(dbError(e,e instanceof Error?e.message:'No se pudo guardar. Revisa valores y duplicados.'),true);}finally{save.disabled=false;}};
-  editor.append(form);root.insertBefore(editor,card);
+  editor.append(form);root.append(editor);editor.showModal();
  }
  const detail=rows.find(r=>r.id===kaDetailsId);
  if(detail){const box=kaPanel();box.id='ka-details';const h=kaEl('div');h.className='ka-section-head';h.append(kaHeading('Detalles del registro'),kaButton('Cerrar',()=>{kaDetailsId=null;kaRender();}));const dl=kaEl('dl');dl.className='ka-details-grid';[...c.fields.map(f=>[f.label,kaDisplay(f,detail)]),...(KA_EXTRAS[key]||[]).map((label,i)=>[label,kaExtras(key,detail)[i]])].forEach(([l,v])=>{const row=kaEl('div');row.append(kaEl('dt',l),kaEl('dd',v));dl.append(row);});box.append(h,dl);root.insertBefore(box,card);}
@@ -209,6 +211,7 @@ function kaRenderCrud(root,key){
 function kaAlerts(){
  const t=kaTotals(),d=kaData,alerts=[];
  if(t.pending)alerts.push(t.pending+' ventas con costo pendiente: el resultado no es definitivo.');
+ if(t.expenses>0&&t.expenses>Math.max(0,t.commercial-t.ad))alerts.push('Gastos operativos superiores al margen disponible después de publicidad.');
  if(t.net<0)alerts.push('Resultado neto estimado negativo: '+kaM(t.net)+'.');
  if(t.growth!==null&&t.growth<=0)alerts.push('El capital no aumentó en el período.');
  if(d.budgets.length&&t.withdrawals>kaN(d.budgets[0].personal_limit_dop))alerts.push('Retiros por encima del presupuesto: '+kaM(t.withdrawals-d.budgets[0].personal_limit_dop)+'.');
@@ -226,12 +229,12 @@ function kaAlerts(){
 function kaOverview(root){
  const t=kaTotals(),d=kaData,inv=kaSum(d.inventory,r=>r.quantity*kaN(r.unit_cost));
  const pending=kaSum(d.purchases.filter(r=>['ordered','received'].includes(r.status)),kaDue);
- const primary=kaStats([['Ventas del período',kaM(t.sales),'Lectura de ventas existentes'],['Resultado neto estimado',kaM(t.net),t.pending?'Costos pendientes':'Después de publicidad y gastos',t.net<0?'red':'green'],['Capital observado',t.latest?kaM(fcCapital(t.latest)):'—',t.latest?fmtDMY(t.latest.closing_date):'Falta registrar un cierre'],['Banco + efectivo',t.latest?kaM(kaN(t.latest.bank_dop)+kaN(t.latest.cash_dop)):'—','Último cierre registrado']]);primary.classList.add('ka-primary-stats');root.append(primary);
- const secondary=kaStats([['Retiros personales',kaM(t.withdrawals)],['Inventario contado',kaM(inv),'Conteo físico'],['Compras pendientes',kaM(pending)],['Variación de capital',t.growth===null?'—':kaM(t.growth),'Requiere cierres exactos']]);secondary.classList.add('ka-secondary-stats');root.append(secondary);
+ const primary=kaStats([['Capital observado',t.latest?kaM(fcCapital(t.latest)):'—',t.latest?fmtDMY(t.latest.closing_date):'Falta registrar un cierre'],['Resultado neto estimado',kaM(t.net),t.pending?'Costos pendientes':'Después de publicidad y gastos',t.net<0?'red':'green'],['Ventas del período',kaM(t.sales),'Lectura de ventas existentes'],['Banco + efectivo',t.latest?kaM(kaN(t.latest.bank_dop)+kaN(t.latest.cash_dop)):'—','Último cierre registrado']]);primary.classList.add('ka-primary-stats');root.append(primary);
+ const secondary=kaStats([['Retiros personales',kaM(t.withdrawals)],['Inventario contado',kaM(inv),'Conteo físico'],['Compras pendientes',kaM(pending)],['Variación de capital',t.growth===null?'—':kaM(t.growth),'Requiere cierres exactos']]);secondary.classList.add('ka-secondary-stats');root.append(secondary,kaChartPanel(d));
  const lower=kaEl('div');lower.className='ka-overview-grid';
  const tasks=kaPanel('Acciones rápidas');const quick=kaEl('div');quick.className='ka-quick-links';
  quick.append(kaGoButton('Registrar movimiento','movements','Gastos, cobros y pagos',()=>fcToggleMovement(true)),kaGoButton('Cerrar capital','closings','Actualizar saldos reales',()=>fcToggleClose(true)),kaGoButton('Inventario','inventory','Conteo y reposición'),kaGoButton('Compras','purchases','Órdenes y abonos'));tasks.append(quick);
- const alerts=kaPanel('Por revisar'),items=kaAlerts();if(items.length){const ul=kaEl('ul');ul.className='ka-alert-list';items.forEach(m=>ul.append(kaEl('li',m)));alerts.append(ul);}else{const empty=kaEl('div','No hay alertas según los registros disponibles.');empty.className='ka-empty';alerts.append(empty);}
+ const alerts=kaPanel('Por revisar'),items=kaAlerts();if(items.length){const ul=kaEl('ul');ul.className='ka-alert-list';items.forEach(m=>{const li=kaEl('li',m);if(/negativ|vencid|superior|por encima/i.test(m))li.className='ka-alert-critical';ul.append(li);});alerts.append(ul);}else{const empty=kaEl('div','No hay alertas según los registros disponibles.');empty.className='ka-empty';alerts.append(empty);}
  if(!t.latest){alerts.append(kaP('Registra un cierre para conocer tu capital real.'),kaButton('Ir a cierres',()=>kaSelectTab('closings')));}
  lower.append(tasks,alerts);root.append(lower);
  const history=kaPanel('Últimos cierres de capital');history.append(kaTable(['Fecha','Capital'],d.closings.slice().reverse().slice(0,5).map(c=>[fmtDMY(c.closing_date),kaM(fcCapital(c))])),kaButton('Ver todos los cierres',()=>kaSelectTab('closings')));root.append(history);
@@ -273,16 +276,92 @@ function kaAudit(root){
 }
 function kaRender(){
  if(!isOwner()||!kaData||KA_FINANCE_TABS.has(kaTab))return;
- const root=$('ka-content');root.replaceChildren();
+ const root=$('ka-content');kaCloseEditor();root.replaceChildren();
  if(KA_CONFIG[kaTab])kaRenderCrud(root,kaTab);
  else if(kaTab==='overview')kaOverview(root);
  else{const panel=kaPanel();({pricing:kaPrice,sellers:kaSellers,accounting:kaAccounting,assistant:kaAssistant,reports:kaReports,audit:kaAudit}[kaTab]||kaOverview)(panel);root.append(panel);}
 }
 function kaBind(){
  const menu=$('ka-tabs'),mobile=$('ka-mobile-nav');menu.replaceChildren();mobile.replaceChildren();
- const navButton=key=>{const b=kaEl('button',KA_TABS[key]);b.type='button';b.className='ka-nav-link';b.dataset.tab=key;b.onclick=()=>kaSelectTab(key);return b;};
+ const icons={overview:'▦',finance:'◈',movements:'⇄',cashflow:'↗',closings:'▣',budget:'◷',accounting:'▤',inventory:'▧',suppliers:'⊞',purchases:'▰',customers:'◎',warranties:'✓',documents:'▤',campaigns:'◉',pricing:'≋',competition:'↔',sellers:'♙',goals:'◈',assistant:'✦',reports:'▥',audit:'⊙'};
+ const navButton=key=>{const b=kaEl('button');const icon=kaEl('span',icons[key]);icon.className='ka-nav-icon';icon.setAttribute('aria-hidden','true');const label=kaEl('span',KA_TABS[key]);label.className='ka-nav-label';b.append(icon,label);b.title=KA_TABS[key];b.setAttribute('aria-label',KA_TABS[key]);b.type='button';b.className='ka-nav-link';b.dataset.tab=key;b.onclick=()=>kaSelectTab(key);return b;};
  const option=key=>{const o=kaEl('option',KA_TABS[key]);o.value=key;return o;};
  menu.append(navButton('overview'));mobile.append(option('overview'));
- KA_GROUPS.forEach(([label,items])=>{const group=kaEl('details'),summary=kaEl('summary',label),list=kaEl('div');list.className='ka-group-links';group.append(summary,list);items.forEach(k=>list.append(navButton(k)));menu.append(group);const optgroup=kaEl('optgroup');optgroup.label=label;items.forEach(k=>optgroup.append(option(k)));mobile.append(optgroup);});
- mobile.onchange=()=>kaSelectTab(mobile.value);kaUpdateNav();
+ KA_GROUPS.forEach(([label,items])=>{const group=kaEl('details'),summary=kaEl('summary'),list=kaEl('div');const icon=kaEl('span',({Finanzas:'◈',Operaciones:'▧',Comercial:'◉',Gestión:'▥'})[label]);icon.className='ka-nav-icon';icon.setAttribute('aria-hidden','true');const caption=kaEl('span',label);caption.className='ka-nav-label';summary.append(icon,caption);summary.title=label;summary.setAttribute('aria-label',label);summary.onclick=e=>{if($('ka-shell').classList.contains('ka-collapsed')){e.preventDefault();kaSetCollapsed(false);group.open=true;}};list.className='ka-group-links';group.append(summary,list);items.forEach(k=>list.append(navButton(k)));menu.append(group);const optgroup=kaEl('optgroup');optgroup.label=label;items.forEach(k=>optgroup.append(option(k)));mobile.append(optgroup);});
+ mobile.onchange=()=>kaSelectTab(mobile.value);$('ka-collapse').onclick=()=>kaSetCollapsed(!$('ka-shell').classList.contains('ka-collapsed'));kaUpdateNav();
 }
+/* V3: visual tools operate only on loaded data and independent admin rows. */
+function kaCloseEditor(){const d=$('ka-editor');if(d?.open)d.close();}
+function kaCatalogProduct(ref){
+ const q=String(ref||'').trim().toLocaleLowerCase('es');if(!q)return null;
+ const exact=productsCache.filter(p=>[p.id,p.reference,p.name].some(v=>String(v??'').toLocaleLowerCase('es')===q));
+ return exact.length===1?exact[0]:null;
+}
+function kaCategory(r){return kaCatalogProduct(r.product_ref)?.category||'Sin categoría';}
+function kaDateKey(key){return ({inventory:'counted_date',purchases:'purchase_date',customers:'next_contact',warranties:'opened_date',campaigns:'campaign_date',competition:'observed_date',goals:'month',documents:'document_date'})[key];}
+function kaMatches(key,r,q,f){
+ const c=KA_CONFIG[key],date=kaDateKey(key);
+ if(q&&!c.fields.some(x=>String(kaDisplay(x,r)).toLocaleLowerCase('es').includes(q))&&!String(kaCatalogProduct(r.product_ref)?.name||'').toLocaleLowerCase('es').includes(q))return false;
+ if(f.product&&String(r.product_ref)!==f.product)return false;
+ if(f.category&&kaCategory(r)!==f.category)return false;
+ if(date&&((f.from&&(!r[date]||r[date]<f.from))||(f.to&&(!r[date]||r[date]>f.to))))return false;
+ return c.fields.filter(x=>x.type==='select').every(x=>!f[x.key]||r[x.key]===f[x.key]);
+}
+function kaFilterField(label,type,items,value,change,includeAll=true){
+ const wrap=kaEl('label');wrap.className='field';wrap.append(kaEl('span',label));const el=kaEl(type==='select'?'select':'input');if(type==='select'){const all=kaEl('option','Todos');all.value='';if(includeAll)el.append(all);items.forEach(([v,l])=>{const o=kaEl('option',l);o.value=v;el.append(o);});}else el.type=type;
+ el.value=value||'';el.onchange=()=>change(el.value);wrap.append(el);return wrap;
+}
+function kaBuildFilters(key,rows,root,render,search){
+ const c=KA_CONFIG[key],controls=[];
+ const add=(k,l,type,items=[])=>{const w=kaFilterField(l,type,items,kaFilters[k],v=>{kaFilters[k]=v;render();});controls.push(w);root.append(w);};
+ c.fields.filter(f=>f.type==='select').forEach(f=>add(f.key,f.label,'select',Object.entries(f.choices)));
+ if(c.fields.some(f=>f.key==='product_ref')){
+  add('product','Producto','select',[...new Set(rows.map(r=>String(r.product_ref)))].sort().map(v=>[v,(kaCatalogProduct(v)?.name||v)+' · '+v]));
+  add('category','Categoría','select',[...new Set(rows.map(kaCategory))].sort().map(v=>[v,v]));
+ }
+ const date=kaDateKey(key);if(date){const label=c.fields.find(f=>f.key===date)?.label||'Fecha';add('from',label+' desde','date');add('to','Hasta','date');}
+ const b=kaButton('Limpiar filtros',()=>{kaFilters={};kaSearch='';search.value='';controls.forEach(w=>{const el=w.querySelector('select')||w.querySelector('input');if(el)el.value='';});render();});root.append(b);
+}
+function kaCell(f,r){
+ const v=kaDisplay(f,r);if(!['status','stage'].includes(f.key))return v;
+ const b=kaEl('span',v);b.className='ka-chip '+(['received','resolved','issued','customer'].includes(r[f.key])?'ka-chip-good':['cancelled','rejected','lost'].includes(r[f.key])?'ka-chip-bad':'ka-chip-warn');return b;
+}
+function kaModuleStats(key,rows){
+ const count=(fn)=>String(rows.filter(fn).length),all=String(rows.length),pending=r=>['ordered','received'].includes(r.status)&&kaDue(r)>0;
+ switch(key){
+ case 'inventory':return [['Referencias contadas',all],['Valor físico al costo',kaM(kaSum(rows,r=>r.quantity*kaN(r.unit_cost)))],['Reponer',count(r=>r.quantity<=r.min_quantity),'En o bajo mínimo'],['Antigüedad 45+ días',count(r=>r.quantity>0&&kaAge(r.oldest_date)>=45)]];
+ case 'purchases':return [['Órdenes',all],['Saldo pendiente',kaM(kaSum(rows.filter(pending),kaDue))],['Vencidas',count(r=>pending(r)&&r.due_date&&r.due_date<todayISO())]];
+ case 'customers':return [['Contactos',all],['Clientes',count(r=>r.stage==='customer')],['Seguimientos pendientes',count(r=>!['customer','lost'].includes(r.stage)&&r.next_contact&&r.next_contact<=todayISO())]];
+ case 'warranties':return [['Casos',all],['En proceso',count(r=>!['resolved','rejected'].includes(r.status))],['Resueltos',count(r=>r.status==='resolved')]];
+ case 'campaigns':{const m=rows.filter(r=>kaInMonth(r.campaign_date)),spend=kaSum(m,r=>kaN(r.spend)),margin=kaSum(m,r=>kaN(r.commercial_margin));return [['Inversión del mes',kaM(spend)],['Mensajes del mes',String(kaSum(m,r=>kaN(r.messages)))],['Ventas atribuidas',String(kaSum(m,r=>kaN(r.attributed_sales)))],['Margen tras publicidad',kaM(margin-spend),'Datos atribuidos manualmente',margin-spend<0?'red':'green']];}
+ case 'suppliers':return [['Proveedores registrados',all]];
+ case 'competition':return [['Observaciones',all],['Competidores',String(new Set(rows.map(r=>r.competitor)).size)],['Referencias observadas',String(new Set(rows.map(r=>r.product_ref)).size)]];
+ case 'goals':return [['Metas del mes',count(r=>kaInMonth(r.month))],['Cumplidas',count(r=>kaExtras(key,r)[1]==='Cumplida')]];
+ case 'documents':return [['Documentos',all],['Borradores',count(r=>r.status==='draft')],['Emitidos',count(r=>r.status==='issued')]];
+ default:return [];
+ }
+}
+const KA_CHARTS={capital:'Capital observado',net:'Ganancia estimada',expenses:'Gastos',profit:'Rentabilidad'};
+function kaSeries(d,metric){
+ if(metric==='capital')return d.closings.filter(c=>c.closing_date>=addDays(d.from,-1)&&c.closing_date<=d.end).map(c=>({date:c.closing_date,value:fcCapital(c)}));
+ const dates=new Map();const day=k=>{if(!dates.has(k))dates.set(k,{date:k,sales:0,margin:0,ads:0,expenses:0,pending:0});return dates.get(k);};
+ d.sales.forEach(s=>{const r=day(s.sale_date);r.sales+=kaN(s.quantity)*kaN(s.unit_sale_price_dop);r.margin+=s.seller_id===profile.id?marginOf(s):marginOf(s)/2;if(costPending(s))r.pending++;});
+ d.ads.forEach(a=>day(a.spend_date).ads+=kaN(a.amount_dop));
+ d.movements.filter(m=>m.kind==='expense').forEach(m=>day(m.movement_date).expenses+=kaN(m.amount_dop));
+ return [...dates.values()].filter(r=>r.date>=d.from&&r.date<=d.end&&(metric!=='profit'||r.sales>0)).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>{const net=r.margin-r.ads-r.expenses;return {...r,value:metric==='net'?net:metric==='expenses'?r.ads+r.expenses:net/r.sales*100};});
+}
+function kaChartPanel(d){
+ const card=kaPanel('Evolución financiera'),tabs=kaEl('div'),chart=kaEl('div');tabs.className='ka-chart-tabs';card.append(tabs,chart);
+ function render(metric){
+  kaChartMetric=metric;tabs.replaceChildren();Object.entries(KA_CHARTS).forEach(([k,l])=>{const b=kaButton(l,()=>render(k));b.className='ka-chart-tab'+(k===metric?' active':'');b.setAttribute('aria-pressed',String(k===metric));tabs.append(b);});
+  const points=kaSeries(d,metric),fmt=v=>metric==='profit'?v.toFixed(1)+'%':kaM(v),note=metric==='capital'?'Solo cierres registrados; sin interpolar ni estimar saldos.':metric==='net'?'Margen del dueño menos publicidad y otros gastos operativos.':metric==='expenses'?'Publicidad registrada + otros gastos operativos; no incluye retiros, compras ni pagos a vendedores.':'Resultado neto estimado / ventas del día; se omiten días sin ventas.';
+  chart.replaceChildren(kaP(note));if(!points.length){const empty=kaEl('div','Sin datos para este gráfico en el período.');empty.className='ka-empty';chart.append(empty);return;}
+  const max=Math.max(1,...points.map(p=>Math.abs(p.value))),plot=kaEl('div'),detail=kaEl('div'),choose=kaFilterField('Fecha del dato','select',points.map(p=>[p.date,fmtDMY(p.date)+' · '+fmt(p.value)]),points.at(-1).date,v=>{if(v)select(v);},false);plot.className='ka-chart-plot';detail.className='ka-chart-detail';detail.setAttribute('aria-live','polite');
+  const bars=[];function select(date){const p=points.find(p=>p.date===date);if(!p)return;detail.textContent=fmtDMY(date)+' · '+KA_CHARTS[metric]+': '+fmt(p.value)+(p.pending?' · '+p.pending+' costos pendientes':'');const input=choose.querySelector('select');if(input)input.value=date;bars.forEach(b=>{b.classList.toggle('selected',b.dataset.date===date);b.setAttribute('aria-pressed',String(b.dataset.date===date));});}
+  points.forEach(p=>{const col=kaEl('button'),bar=kaEl('span'),lab=kaEl('span',p.date.slice(8));col.type='button';col.className='ka-chart-point';col.dataset.date=p.date;col.title=fmtDMY(p.date)+': '+fmt(p.value);col.setAttribute('aria-label',col.title);bar.className='ka-chart-bar '+(p.value<0?'negative':'positive');bar.style.height=Math.max(2,Math.abs(p.value)/max*47)+'%';lab.className='ka-chart-day';col.append(bar,lab);col.onclick=()=>select(p.date);bars.push(col);plot.append(col);});
+  chart.append(plot,choose,detail);select(points.at(-1).date);
+ }
+ render(kaChartMetric);return card;
+}
+
+function kaSetCollapsed(collapsed){$('ka-shell').classList.toggle('ka-collapsed',collapsed);$('ka-collapse').textContent=collapsed?'›':'‹';$('ka-collapse').setAttribute('aria-expanded',String(!collapsed));$('ka-collapse').setAttribute('aria-label',collapsed?'Expandir menú':'Plegar menú');$('ka-collapse').title=collapsed?'Expandir menú':'Plegar menú';}
