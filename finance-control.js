@@ -31,8 +31,8 @@ function fcReset() {
   $('fc-stats').innerHTML=''; $('fc-movements').innerHTML=''; $('fc-history').innerHTML='';
   $('fc-reconciliation').textContent=''; $('fc-budget-note').textContent='';
   $('fc-movement-form').reset(); $('fc-close-form').reset(); $('fc-budget-form').reset();
-  $('fc-month').value=''; $('fc-status').textContent='';
-  $('fc-save-movement').textContent='Guardar movimiento'; $('fc-cancel-edit').classList.add('hidden');
+  $('fc-month').value=''; $('fc-status').textContent=''; $('fc-movement-panel').classList.add('hidden'); $('fc-close-panel').classList.add('hidden');
+  $('fc-save-movement').textContent='Guardar movimiento'; $('fc-cancel-edit').classList.add('hidden'); $('fc-movement-title').textContent='Nuevo movimiento';
 }
 function fcShow() {
   if(!isOwner()) return;
@@ -40,7 +40,8 @@ function fcShow() {
   if(!$('fc-month').value) $('fc-month').value=todayISO().slice(0,7);
   if(!$('fc-movement-date').value) $('fc-movement-date').value=todayISO();
   if(!$('fc-close-date').value) $('fc-close-date').value=todayISO();
-  fcLoad();
+  $('ka-month').value=$('fc-month').value;
+  kaOpen();
 }
 function fcPeriod() {
   const m=$('fc-month').value, today=todayISO();
@@ -85,7 +86,7 @@ async function fcLoad() {
       ['Último capital observado',latest?fcCapital(latest):null,latest?fmtDMY(latest.closing_date):'Registra un cierre'],
       ['Variación observada',initial&&final?fcCapital(final)-fcCapital(initial):null,'Requiere cierres exactos del período']
     ];
-    $('fc-stats').innerHTML=tiles.map(([l,n,s])=>statHTML(l,n===null?'—':fmtMoney(n),s,n!==null&&n<0?'red':'')).join('');
+    $('fc-stats').replaceChildren(kaStats(tiles.map(([label,n,sub])=>[label,n===null?'—':fmtMoney(n),sub,n!==null&&n<0?'red':''])));
     const inflow=fcSum(movements,r=>FC_TYPES[r.kind]?.[1]===1?fcNum(r.amount_dop):0);
     const outflow=fcSum(movements,r=>FC_TYPES[r.kind]?.[1]===-1?fcNum(r.amount_dop):0);
     const lines=['Entradas registradas: '+fmtMoney(inflow)+' · Salidas registradas: '+fmtMoney(outflow)+' · Flujo registrado: '+fmtMoney(inflow-outflow)];
@@ -105,10 +106,12 @@ async function fcLoad() {
     $('fc-budget-note').textContent=limit===null?'Sin presupuesto establecido.':'Retirado: '+fmtMoney(withdrawals)+' · disponible: '+fmtMoney(limit-withdrawals)+(withdrawals>limit?' · Límite excedido':'');
     $('fc-movements').innerHTML=fcTable(['Fecha','Tipo','Cuenta','Monto','Descripción','Acciones'],movements.slice().reverse().map(r=>
       fcCells([fmtDMY(r.movement_date),FC_TYPES[r.kind][0],r.account==='bank'?'Banco':'Efectivo',fmtMoney(r.amount_dop),r.description]).replace('</tr>','<td><button type="button" class="link-green" data-edit="'+esc(r.id)+'">Editar</button> <button type="button" class="link-red" data-delete="'+esc(r.id)+'">Eliminar</button></td></tr>')));
+    if(!movements.length) $('fc-movements').insertAdjacentHTML('beforeend','<p class="ka-empty">No hay movimientos registrados en este mes.</p>');
     $('fc-movements').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>fcEdit(movements.find(r=>r.id===b.dataset.edit)));
     $('fc-movements').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>fcDelete(b.dataset.delete,b));
     $('fc-history').innerHTML=fcTable(['Fecha','Banco','Efectivo','Inventario','Por cobrar','Otros activos','Deudas','Capital','Nota'],closings.slice().reverse().map(c=>fcCells([fmtDMY(c.closing_date),...FC_FIELDS.map(k=>fmtMoney(c[k+'_dop'])),fmtMoney(fcCapital(c)),c.note])));
-    fcStatus('Período: '+fmtDMY(from)+' – '+fmtDMY(end)+(pending?' · Hay costos pendientes.':'')+' · Los resultados dependen de que registres todos los gastos y movimientos.');
+    if(!closings.length) $('fc-history').insertAdjacentHTML('beforeend','<p class="ka-empty">Aún no has registrado cierres de capital.</p>');
+    fcStatus(pending?'Hay ventas con costos pendientes; el resultado es estimado.':'');
   } catch(e) {
     if(revision!==fcRevision||!isOwner()) return;
     console.error(e); fcStatus('No se pudo cargar el control financiero. Verifica conexión y que se haya aplicado la migración SQL. '+(e instanceof Error?e.message:''),true);
@@ -119,23 +122,33 @@ function fcEdit(r) {
   fcEditing=r.id; $('fc-movement-date').value=r.movement_date; $('fc-kind').value=r.kind;
   $('fc-account').value=r.account; $('fc-amount').value=r.amount_dop; $('fc-description').value=r.description;
   $('fc-save-movement').textContent='Guardar cambios'; $('fc-cancel-edit').classList.remove('hidden');
-  $('fc-movement-form').scrollIntoView({behavior:'smooth'});
+  fcToggleMovement(true); $('fc-movement-title').textContent='Editar movimiento';
+}
+function fcToggleMovement(open) {
+  $('fc-movement-panel').classList.toggle('hidden',!open);
+  $('fc-new-movement').setAttribute('aria-expanded',String(open));
+  if(open) $('fc-movement-panel').scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function fcToggleClose(open) {
+  $('fc-close-panel').classList.toggle('hidden',!open);
+  $('fc-new-close').setAttribute('aria-expanded',String(open));
+  if(open) $('fc-close-panel').scrollIntoView({block:'nearest',behavior:'smooth'});
 }
 function fcClearEdit() {
   fcEditing=null; $('fc-movement-form').reset(); $('fc-movement-date').value=todayISO();
-  $('fc-save-movement').textContent='Guardar movimiento'; $('fc-cancel-edit').classList.add('hidden');
+  $('fc-save-movement').textContent='Guardar movimiento'; $('fc-cancel-edit').classList.add('hidden'); $('fc-movement-title').textContent='Nuevo movimiento';
 }
 async function fcDelete(id,b) {
   if(!isOwner()||!confirm('¿Eliminar este movimiento financiero?')) return;
   b.disabled=true;
-  try { const {error}=await sb.from('finance_movements').delete().eq('id',id); if(error) throw error; if(fcEditing===id) fcClearEdit(); await fcLoad(); }
+  try { const {error}=await sb.from('finance_movements').delete().eq('id',id); if(error) throw error; if(fcEditing===id) {fcClearEdit();fcToggleMovement(false);} kaData=null; await fcLoad(); }
   catch(e){toast(dbError(e,'No se pudo eliminar.'),true);}
   finally{b.disabled=false;}
 }
 async function fcSave(e,button,action) {
   e.preventDefault(); if(!isOwner()||button.disabled) return;
   button.disabled=true;
-  try { await action(); toast('Guardado.'); await fcLoad(); }
+  try { await action(); $('ka-month').value=$('fc-month').value; kaData=null; toast('Guardado.'); await fcLoad(); }
   catch(err){toast(dbError(err,err instanceof Error?err.message:'No se pudo guardar. Verifica la migración SQL.'),true);}
   finally{button.disabled=false;}
 }
@@ -144,17 +157,22 @@ function fcBind() {
   kaBind();
   $('nav-capital').onclick=fcShow;
   $('fc-month').max=todayISO().slice(0,7);
-  $('fc-month').onchange=()=>{fcClearEdit();fcLoad();};
-  $('fc-refresh').onclick=fcLoad;
+  $('fc-month').onchange=()=>{fcClearEdit();fcToggleMovement(false);fcToggleClose(false);$('ka-month').value=$('fc-month').value;kaData=null;kaRefreshActive();};
+  $('fc-refresh').onclick=()=>{kaData=null;kaRefreshActive();};
   $('fc-logout').onclick=logout;
   $('fc-kind').innerHTML=Object.entries(FC_TYPES).map(([k,v])=>'<option value="'+k+'">'+esc(v[0])+'</option>').join('');
   $('fc-fields').innerHTML=FC_FIELDS.map((k,i)=>'<label class="field"><span>'+esc(FC_LABELS[i])+' (RD$)</span><input id="fc-'+k+'" type="number" min="0" step="0.01" required inputmode="decimal"></label>').join('');
-  $('fc-cancel-edit').onclick=fcClearEdit;
+  $('fc-cancel-edit').onclick=()=>{fcClearEdit();fcToggleMovement(false);};
+  $('fc-new-movement').onclick=()=>{fcClearEdit();fcToggleMovement(true);$('fc-movement-date').focus();};
+  $('fc-hide-movement').onclick=()=>{fcClearEdit();fcToggleMovement(false);};
+  $('fc-new-close').onclick=()=>{fcToggleClose(true);$('fc-close-date').focus();};
+  $('fc-hide-close').onclick=()=>fcToggleClose(false);
+  $('fc-view').querySelectorAll('[data-ka-go]').forEach(b=>b.onclick=()=>{kaSelectTab(b.dataset.kaGo);if(b.dataset.kaGo==='closings'&&b.closest('[data-fc-page="cashflow"]'))fcToggleClose(true);});
   $('fc-movement-form').onsubmit=e=>fcSave(e,$('fc-save-movement'),async()=>{
     const description=$('fc-description').value.trim(); if(!description) throw Error('Escribe una descripción.');
     const row={movement_date:fcDate('fc-movement-date'),kind:$('fc-kind').value,account:$('fc-account').value,amount_dop:fcAmount('fc-amount'),description};
     const q=sb.from('finance_movements'); const {error}=await (fcEditing?q.update(row).eq('id',fcEditing):q.insert(row)); if(error) throw error;
-    $('fc-month').value=row.movement_date.slice(0,7); fcClearEdit();
+    $('fc-month').value=row.movement_date.slice(0,7); fcClearEdit(); fcToggleMovement(false);
   });
   $('fc-close-form').onsubmit=e=>fcSave(e,$('fc-save-close'),async()=>{
     const row={closing_date:fcDate('fc-close-date'),note:$('fc-close-note').value.trim()};
@@ -162,7 +180,7 @@ function fcBind() {
     const {data,error:readError}=await sb.from('finance_closings').select('closing_date').eq('closing_date',row.closing_date).maybeSingle();
     if(readError) throw readError; if(data&&!confirm('Ya existe un cierre en esa fecha. ¿Reemplazarlo?')) throw Error('Cierre sin cambios.');
     const {error}=await sb.from('finance_closings').upsert(row,{onConflict:'closing_date'});if(error) throw error;
-    $('fc-close-form').reset();$('fc-close-date').value=todayISO();
+    $('fc-close-form').reset();$('fc-close-date').value=todayISO();fcToggleClose(false);
   });
   $('fc-budget-form').onsubmit=e=>fcSave(e,$('fc-save-budget'),async()=>{
     const {from}=fcPeriod(); const {error}=await sb.from('finance_budgets').upsert({month:from,personal_limit_dop:fcAmount('fc-limit',true)},{onConflict:'month'});if(error) throw error;
