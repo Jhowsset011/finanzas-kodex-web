@@ -31,7 +31,7 @@ const kaDue=r=>Math.max(0,r.quantity*kaN(r.unit_cost)+kaN(r.extras)-kaN(r.paid))
 const kaStatus=(msg,err=false)=>{$('ka-status').textContent=msg;$('ka-status').classList.toggle('error',err);};
 function kaReset(){
  kaVersion++;kaData=null;kaEditId=null;kaTab='overview';
- if($('ka-panel')){$('ka-panel').classList.add('hidden');$('ka-content').replaceChildren();$('ka-status').textContent='';$('ka-month').value='';}
+ if($('ka-panel')){$('ka-tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.tab==='overview'));$('ka-panel').classList.add('hidden');$('ka-content').replaceChildren();$('ka-status').textContent='';$('ka-month').value='';}
 }
 function kaSelectTab(t){
  if(!isOwner()||!KA_TABS[t])return;
@@ -60,7 +60,7 @@ async function kaLoad(){
    fetchAll(()=>sb.from('finance_movements').select('*').gte('movement_date',from).lte('movement_date',end).order('id')),
    fetchAll(()=>sb.from('finance_closings').select('*').lte('closing_date',end).order('closing_date')),
    fetchAll(()=>sb.from('finance_budgets').select('*').eq('month',from).order('month')),
-   fetchAll(()=>sb.from('admin_audit').select('id,happened_at,actor,table_name,operation,record_key').order('id',{ascending:false}).limit(1000))
+   (async()=>{const {data,error}=await sb.from('admin_audit').select('id,happened_at,actor,table_name,operation,record_key').order('id',{ascending:false}).limit(1000);if(error)throw error;return data||[];})()
   ]);
   if(version!==kaVersion||!isOwner()||profile.id!==owner)return;
   kaData=Object.fromEntries(KA_TABLES.map((k,i)=>[k,all[i]]));
@@ -119,12 +119,12 @@ function kaRecordFromForm(form,config){
 function kaExtras(key,r){
  if(key==='inventory')return [kaM(r.quantity*kaN(r.unit_cost)),String(kaAge(r.oldest_date))+' días',r.quantity<=r.min_quantity?'Revisar reposición':'OK'];
  if(key==='purchases')return [kaM(r.quantity*kaN(r.unit_cost)+kaN(r.extras)),r.status==='cancelled'?'—':kaM(kaDue(r))];
- if(key==='campaigns')return [r.messages?kaM(r.spend/r.messages):'—',r.attributed_sales?kaM(r.spend/r.attributed_sales):'—',r.spend?(r.revenue/r.spend).toFixed(2)+'x':'—',kaM(kaN(r.commercial_margin)-kaN(r.spend))];
+ if(key==='campaigns')return [r.messages?kaM(r.spend/r.messages):'—',r.attributed_sales?kaM(r.spend/r.attributed_sales):'—',r.messages?(r.attributed_sales/r.messages*100).toFixed(1)+'%':'—',r.spend?(r.revenue/r.spend).toFixed(2)+'x':'—',kaM(kaN(r.commercial_margin)-kaN(r.spend))];
  if(key==='documents')return [kaM(r.quantity*kaN(r.unit_price))];
  if(key==='goals'){const t=kaTotals(),v=({sales:t.sales,net:t.net,capital_growth:t.growth,withdrawals_max:t.withdrawals})[r.metric];return [kaInMonth(r.month)&&v!==null?kaM(v):'—',kaInMonth(r.month)&&v!==null?(r.metric==='withdrawals_max'?v<=r.target:v>=r.target)?'Cumplida':'Pendiente':'—'];}
  return [];
 }
-const KA_EXTRAS={inventory:['Valor al costo','Antigüedad máxima','Alerta'],purchases:['Total','Pendiente'],campaigns:['Costo/mensaje','Costo/venta','ROAS','Margen menos publicidad'],documents:['Total'],goals:['Actual (estimado)','Estado']};
+const KA_EXTRAS={inventory:['Valor al costo','Antigüedad máxima','Alerta'],purchases:['Total','Pendiente'],campaigns:['Costo/mensaje','Costo/venta','Ventas/mensajes','ROAS','Margen menos publicidad'],documents:['Total'],goals:['Actual (estimado)','Estado']};
 function kaRenderCrud(root,key){
  const c=KA_CONFIG[key],rows=kaData[key];root.append(kaHeading(c.title));if(c.help)root.append(kaP(c.help));
  const editing=rows.find(r=>r.id===kaEditId),form=kaEl('form');form.className='ka-form';
@@ -141,8 +141,12 @@ function kaRenderCrud(root,key){
  root.append(kaTable([...c.fields.map(f=>f.label),...(KA_EXTRAS[key]||[]),'Acciones'],ordered.map(r=>[...c.fields.map(f=>kaDisplay(f,r)),...kaExtras(key,r),actions(r)])));
  if(key==='inventory'){
   root.append(kaHeading('Unidades vendidas por referencia · mes seleccionado'));
-  const counts=new Map();kaData.sales.forEach(s=>{const p=productById(s.product_id),k=String(p?.reference||s.product_id);counts.set(k,(counts.get(k)||0)+kaN(s.quantity));});
-  root.append(kaTable(['Referencia','Unidades'],[...counts].sort((a,b)=>b[1]-a[1])));
+  const counts=new Map();kaData.sales.forEach(s=>{const p=productById(s.product_id),k=String(p?.reference||s.product_id),g=counts.get(k)||{units:0,margin:0,pending:0};g.units+=kaN(s.quantity);g.margin+=s.seller_id===profile.id?marginOf(s):marginOf(s)/2;if(costPending(s))g.pending++;counts.set(k,g);});
+  root.append(kaTable(['Referencia','Unidades','Margen comercial','Costos pendientes'],[...counts].sort((a,b)=>b[1].units-a[1].units).map(([k,g])=>[k,g.units,kaM(g.margin),g.pending])));
+  if(kaMonth()===todayISO().slice(0,7)){
+   const days=Number(todayISO().slice(-2));root.append(kaHeading('Cobertura aproximada de inventario'),kaTable(['Producto','Conteo físico','Ventas del mes','Días de cobertura estimados'],rows.map(r=>{const p=productsCache.find(p=>String(p.id)===r.product_ref||String(p.reference)===r.product_ref),g=counts.get(String(p?.reference||p?.id||r.product_ref)),u=g?.units||0;return [r.name,r.quantity,u,u?Math.round(r.quantity*days/u):'Sin ventas en el mes'];})));
+   root.append(kaP('Cobertura aproximada basada en las ventas del mes y el último conteo manual, no en existencias sincronizadas en tiempo real.'));
+  }
   root.append(kaP('El conteo es manual. Las ventas del mes no se restan automáticamente del conteo físico, para no duplicar movimientos.'));
  }
  if(key==='purchases'){
@@ -182,7 +186,7 @@ function kaPrice(root){
  const form=kaEl('div');form.className='ka-form';
  const inputs={};[['cost','Costo'],['price','Precio de venta'],['shipping','Ayuda con envío'],['ads','Publicidad asignada'],['other','Otros gastos'],['target','Ganancia deseada']].forEach(([k,l])=>{const label=kaFieldInput(kaMoney(k,l),null);inputs[k]=label.querySelector('input');form.append(label);});
  const label=kaEl('label');const seller=kaEl('input');seller.type='checkbox';label.append(seller,document.createTextNode(' Venta de vendedor (50% del margen)'));form.append(label);
- const output=kaEl('div');function calc(){if(Object.values(inputs).some(e=>!e.checkValidity())){output.textContent='Revisa montos.';return;}const a=Object.fromEntries(Object.entries(inputs).map(([k,e])=>[k,kaN(e.value)])),share=seller.checked?.5:1,margin=a.price-a.cost-a.shipping,net=margin*share-a.ads-a.other,min=a.cost+a.shipping+(a.target+a.ads+a.other)/share;output.replaceChildren(kaStats([['Ganancia estimada',kaM(net)],['Margen sobre precio',a.price?(net/a.price*100).toFixed(2)+'%':'—'],['Precio para meta',kaM(min)]]));}
+ const output=kaEl('div');function calc(){if(Object.values(inputs).some(e=>!e.checkValidity())){output.textContent='Revisa montos.';return;}const a=Object.fromEntries(Object.entries(inputs).map(([k,e])=>[k,kaN(e.value)])),share=seller.checked ? 0.5 : 1,margin=a.price-a.cost-a.shipping,net=margin*share-a.ads-a.other,min=a.cost+a.shipping+(a.target+a.ads+a.other)/share;output.replaceChildren(kaStats([['Ganancia estimada',kaM(net)],['Margen sobre precio',a.price?(net/a.price*100).toFixed(2)+'%':'—'],['Precio para meta',kaM(min)]]));}
  form.oninput=calc;root.append(form,output);calc();
 }
 function kaSellers(root){
@@ -209,7 +213,7 @@ function kaReports(root){
  root.append(choose,kaButton('Descargar CSV',()=>{if(isOwner())kaDownload('kodex-'+choose.value+'.csv','\ufeff'+kaCsv(kaData[choose.value]),'text/csv;charset=utf-8');}),kaButton('Exportar copia JSON',()=>{if(!isOwner()||!confirm('La copia contiene datos privados. ¿Descargar?'))return;const data=Object.fromEntries([...KA_TABLES,'movements','closings','budgets'].map(k=>[k,kaData[k]]));kaDownload('kodex-admin-'+kaMonth()+'.json',JSON.stringify({month:kaMonth(),exported_at:new Date().toISOString(),data},null,2),'application/json');}),kaButton('Imprimir reporte / PDF',()=>{if(!isOwner())return;kaSelectTab('accounting');window.print();}));
 }
 function kaAudit(root){
- root.append(kaHeading('Auditoría y seguridad'),kaP('Registro automático de altas, cambios y eliminaciones en tablas nuevas. Acceso exclusivo del propietario mediante RLS. No se agrega auditoría ni se alteran permisos en ventas históricas.'));
+ root.append(kaHeading('Auditoría y seguridad'),kaP('Últimos 1,000 cambios: registro automático de altas, cambios y eliminaciones en tablas nuevas. Acceso exclusivo del propietario mediante RLS. No se agrega auditoría ni se alteran permisos en ventas históricas.'));
  root.append(kaTable(['Fecha','Tabla','Acción','Usuario','Registro'],kaData.audit.map(r=>[r.happened_at,r.table_name,r.operation,r.actor,r.record_key])));
 }
 function kaRender(){
