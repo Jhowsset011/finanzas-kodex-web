@@ -10,7 +10,7 @@ const FC_TYPES = {
 };
 const FC_FIELDS = ['bank','cash','inventory','receivable','other_assets','liabilities'];
 const FC_LABELS = ['Banco (solo dinero del negocio)','Efectivo','Inventario al costo','Cuentas por cobrar','Otros activos','Deudas y obligaciones (incluye vendedores)'];
-let fcRevision=0, fcEditing=null;
+let fcRevision=0, fcEditing=null, fcMovementRows=[], fcFilters={};
 const fcNum = v => Number(v)||0;
 const fcSum = (rows, fn) => rows.reduce((a,r)=>a+fn(r),0);
 const fcCapital = r => FC_FIELDS.reduce((a,k)=>a+(k==='liabilities'?-1:1)*fcNum(r[k+'_dop']),0);
@@ -25,13 +25,13 @@ function fcStatus(message,error=false) {
 }
 function fcReset() {
   kaReset();
-  fcRevision++; fcEditing=null;
+  fcRevision++; fcEditing=null;fcMovementRows=[];fcFilters={};
   if(!$('fc-view')) return;
   $('fc-view').classList.add('hidden'); $('nav-capital').classList.add('hidden');
   $('fc-stats').innerHTML=''; $('fc-movements').innerHTML=''; $('fc-history').innerHTML='';
   $('fc-reconciliation').textContent=''; $('fc-budget-note').textContent='';
   $('fc-movement-form').reset(); $('fc-close-form').reset(); $('fc-budget-form').reset();
-  $('fc-month').value=''; $('fc-status').textContent=''; $('fc-movement-panel').classList.add('hidden'); $('fc-close-panel').classList.add('hidden');
+  $('fc-month').value=''; $('fc-status').textContent=''; $('fc-charts').replaceChildren();$('fc-filters').replaceChildren();fcToggleMovement(false);fcToggleClose(false);
   $('fc-save-movement').textContent='Guardar movimiento'; $('fc-cancel-edit').classList.add('hidden'); $('fc-movement-title').textContent='Nuevo movimiento';
 }
 function fcShow() {
@@ -57,7 +57,7 @@ async function fcLoad() {
   if(!isOwner()) return;
   const revision=++fcRevision, owner=profile.id;
   $('fc-stats').innerHTML=''; $('fc-movements').innerHTML=''; $('fc-history').innerHTML='';
-  $('fc-reconciliation').textContent=''; $('fc-budget-note').textContent='';
+  $('fc-reconciliation').textContent=''; $('fc-budget-note').textContent='';$('fc-charts').replaceChildren();fcMovementRows=[];$('fc-filters').replaceChildren();
   fcStatus('Cargando datos…');
   try {
     const {from,end,opening}=fcPeriod();
@@ -104,11 +104,8 @@ async function fcLoad() {
     const limit=budgets.length?fcNum(budgets[0].personal_limit_dop):null;
     $('fc-limit').value=limit===null?'':limit;
     $('fc-budget-note').textContent=limit===null?'Sin presupuesto establecido.':'Retirado: '+fmtMoney(withdrawals)+' · disponible: '+fmtMoney(limit-withdrawals)+(withdrawals>limit?' · Límite excedido':'');
-    $('fc-movements').innerHTML=fcTable(['Fecha','Tipo','Cuenta','Monto','Descripción','Acciones'],movements.slice().reverse().map(r=>
-      fcCells([fmtDMY(r.movement_date),FC_TYPES[r.kind][0],r.account==='bank'?'Banco':'Efectivo',fmtMoney(r.amount_dop),r.description]).replace('</tr>','<td><button type="button" class="link-green" data-edit="'+esc(r.id)+'">Editar</button> <button type="button" class="link-red" data-delete="'+esc(r.id)+'">Eliminar</button></td></tr>')));
-    if(!movements.length) $('fc-movements').insertAdjacentHTML('beforeend','<p class="ka-empty">No hay movimientos registrados en este mes.</p>');
-    $('fc-movements').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>fcEdit(movements.find(r=>r.id===b.dataset.edit)));
-    $('fc-movements').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>fcDelete(b.dataset.delete,b));
+    fcMovementRows=movements;fcBuildFilters();fcRenderMovements();
+    $('fc-charts').replaceChildren(kaChartPanel({sales,ads,movements,closings,from,end}));
     $('fc-history').innerHTML=fcTable(['Fecha','Banco','Efectivo','Inventario','Por cobrar','Otros activos','Deudas','Capital','Nota'],closings.slice().reverse().map(c=>fcCells([fmtDMY(c.closing_date),...FC_FIELDS.map(k=>fmtMoney(c[k+'_dop'])),fmtMoney(fcCapital(c)),c.note])));
     if(!closings.length) $('fc-history').insertAdjacentHTML('beforeend','<p class="ka-empty">Aún no has registrado cierres de capital.</p>');
     fcStatus(pending?'Hay ventas con costos pendientes; el resultado es estimado.':'');
@@ -124,15 +121,25 @@ function fcEdit(r) {
   $('fc-save-movement').textContent='Guardar cambios'; $('fc-cancel-edit').classList.remove('hidden');
   fcToggleMovement(true); $('fc-movement-title').textContent='Editar movimiento';
 }
-function fcToggleMovement(open) {
-  $('fc-movement-panel').classList.toggle('hidden',!open);
-  $('fc-new-movement').setAttribute('aria-expanded',String(open));
-  if(open) $('fc-movement-panel').scrollIntoView({block:'nearest',behavior:'smooth'});
+function fcDialog(id,button,open){
+ const d=$(id);if(open&&!d.open)d.showModal();else if(!open&&d.open)d.close();
+ $(button).setAttribute('aria-expanded',String(open));
 }
-function fcToggleClose(open) {
-  $('fc-close-panel').classList.toggle('hidden',!open);
-  $('fc-new-close').setAttribute('aria-expanded',String(open));
-  if(open) $('fc-close-panel').scrollIntoView({block:'nearest',behavior:'smooth'});
+function fcToggleMovement(open){fcDialog('fc-movement-panel','fc-new-movement',open);}
+function fcToggleClose(open){fcDialog('fc-close-panel','fc-new-close',open);}
+function fcRenderMovements(){
+ const rows=fcMovementRows.filter(r=>(!fcFilters.kind||r.kind===fcFilters.kind)&&(!fcFilters.account||r.account===fcFilters.account)&&(!fcFilters.from||r.movement_date>=fcFilters.from)&&(!fcFilters.to||r.movement_date<=fcFilters.to)&&(!fcFilters.search||String(r.description||'').toLocaleLowerCase('es').includes(fcFilters.search.toLocaleLowerCase('es'))));
+ $('fc-movements').innerHTML=fcTable(['Fecha','Tipo','Cuenta','Monto','Descripción','Acciones'],rows.slice().reverse().map(r=>
+      fcCells([fmtDMY(r.movement_date),FC_TYPES[r.kind][0],r.account==='bank'?'Banco':'Efectivo',fmtMoney(r.amount_dop),r.description]).replace('</tr>','<td><button type="button" class="link-green" data-edit="'+esc(r.id)+'">Editar</button> <button type="button" class="link-red" data-delete="'+esc(r.id)+'">Eliminar</button></td></tr>')));
+ if(!rows.length)$('fc-movements').insertAdjacentHTML('beforeend','<p class="ka-empty">No hay movimientos que coincidan.</p>');
+ $('fc-movements').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>fcEdit(rows.find(r=>r.id===b.dataset.edit)));
+ $('fc-movements').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>fcDelete(b.dataset.delete,b));
+}
+function fcBuildFilters(){
+ const root=$('fc-filters');root.replaceChildren();
+ const add=(k,l,t,options=[])=>root.append(kaFilterField(l,t,options,fcFilters[k],v=>{fcFilters[k]=v;fcRenderMovements();}));
+ add('kind','Tipo','select',Object.entries(FC_TYPES).map(([k,v])=>[k,v[0]]));add('account','Cuenta','select',[['bank','Banco'],['cash','Efectivo']]);add('from','Desde','date');add('to','Hasta','date');add('search','Descripción','search');
+ root.append(kaButton('Limpiar filtros',()=>{fcFilters={};fcBuildFilters();fcRenderMovements();}));
 }
 function fcClearEdit() {
   fcEditing=null; $('fc-movement-form').reset(); $('fc-movement-date').value=todayISO();
@@ -157,16 +164,18 @@ function fcBind() {
   kaBind();
   $('nav-capital').onclick=fcShow;
   $('fc-month').max=todayISO().slice(0,7);
-  $('fc-month').onchange=()=>{fcClearEdit();fcToggleMovement(false);fcToggleClose(false);$('ka-month').value=$('fc-month').value;kaData=null;kaRefreshActive();};
+  $('fc-month').onchange=()=>{fcFilters={};fcClearEdit();fcToggleMovement(false);fcToggleClose(false);$('ka-month').value=$('fc-month').value;kaData=null;kaRefreshActive();};
   $('fc-refresh').onclick=()=>{kaData=null;kaRefreshActive();};
   $('fc-logout').onclick=logout;
   $('fc-kind').innerHTML=Object.entries(FC_TYPES).map(([k,v])=>'<option value="'+k+'">'+esc(v[0])+'</option>').join('');
   $('fc-fields').innerHTML=FC_FIELDS.map((k,i)=>'<label class="field"><span>'+esc(FC_LABELS[i])+' (RD$)</span><input id="fc-'+k+'" type="number" min="0" step="0.01" required inputmode="decimal"></label>').join('');
-  $('fc-cancel-edit').onclick=()=>{fcClearEdit();fcToggleMovement(false);};
+  $('fc-cancel-edit').onclick=()=>{if(!$('fc-save-movement').disabled){fcClearEdit();fcToggleMovement(false);}};
   $('fc-new-movement').onclick=()=>{fcClearEdit();fcToggleMovement(true);$('fc-movement-date').focus();};
-  $('fc-hide-movement').onclick=()=>{fcClearEdit();fcToggleMovement(false);};
+  $('fc-hide-movement').onclick=()=>{if(!$('fc-save-movement').disabled){fcClearEdit();fcToggleMovement(false);}};
+  $('fc-movement-panel').oncancel=e=>{e.preventDefault();$('fc-hide-movement').onclick();};
   $('fc-new-close').onclick=()=>{fcToggleClose(true);$('fc-close-date').focus();};
-  $('fc-hide-close').onclick=()=>fcToggleClose(false);
+  $('fc-hide-close').onclick=()=>{if(!$('fc-save-close').disabled)fcToggleClose(false);};
+  $('fc-close-panel').oncancel=e=>{e.preventDefault();$('fc-hide-close').onclick();};
   $('fc-view').querySelectorAll('[data-ka-go]').forEach(b=>b.onclick=()=>{kaSelectTab(b.dataset.kaGo);if(b.dataset.kaGo==='closings'&&b.closest('[data-fc-page="cashflow"]'))fcToggleClose(true);});
   $('fc-movement-form').onsubmit=e=>fcSave(e,$('fc-save-movement'),async()=>{
     const description=$('fc-description').value.trim(); if(!description) throw Error('Escribe una descripción.');
