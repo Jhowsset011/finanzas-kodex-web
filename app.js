@@ -203,6 +203,7 @@ async function restoreSession() {
 
 async function logout() {
   await sb.auth.signOut();
+  fcReset();
   profile = null; productsCache = []; sellersCache = [];
   dashSales = []; dashAd = {}; editingId = null; sellerFilterId = '';
   $('login-pass').value = '';
@@ -240,7 +241,10 @@ async function changePassword() {
 
 /* ================= Navigation ================= */
 function showView(v) {
+  if (v === 'capital' && !isOwner()) return;
   currentView = v;
+  $('fc-view').classList.toggle('hidden', v !== 'capital');
+  $('nav-capital').classList.toggle('active', v === 'capital');
   $('view-registrar').classList.toggle('hidden', v !== 'registrar');
   $('view-dashboard').classList.toggle('hidden', v !== 'dashboard');
   $('nav-registrar').classList.toggle('active', v === 'registrar');
@@ -254,6 +258,7 @@ async function enterApp() {
   $('view-login').classList.add('hidden');
   $('view-main').classList.remove('hidden');
   // owner-only controls
+  $('nav-capital').classList.toggle('hidden', !isOwner());
   document.querySelectorAll('#btn-refresh-sources, #btn-refresh-all').forEach(b =>
     b.classList.toggle('hidden', !isOwner()));
   $('card-ad-days').classList.toggle('hidden', !isOwner());
@@ -1263,7 +1268,7 @@ function renderStats() {
       statHTML('Costo productos', fmtMoney(costo), '') +
       statHTML('Envíos', fmtMoney(envios), '') +
       statHTML('Publicidad', fmtMoney(adTotal), 'Informativa: no se resta de la ganancia') +
-      statHTML('Ganancia neta', (net < 0 ? '−' : '') + fmtMoney(Math.abs(net)),
+      statHTML('Margen comercial del dueño', (net < 0 ? '−' : '') + fmtMoney(Math.abs(net)),
         'Margen ' + marginPct.toFixed(1) + '%' + (nPend ? ' · ' + nPend + ' con costo pendiente' : ''), net < 0 ? 'red' : '');
   } else {
     let share = 0, sharePaid = 0, shareUnpaid = 0;
@@ -2204,6 +2209,7 @@ async function saveAd() {
 
 /* ================= Bindings ================= */
 function bindAll() {
+  fcBind();
   $('login-form').addEventListener('submit', handleLogin);
 
   $('nav-registrar').onclick = () => showView('registrar');
