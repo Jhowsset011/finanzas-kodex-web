@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Finanzas KODEX</title>
 <link rel="stylesheet" href="styles.css?v=20261223a">
-<link rel="stylesheet" href="admin-erp.css?v=20261228c">
+<link rel="stylesheet" href="admin-erp.css?v=20261228d">
 </head>
 <body>
 
@@ -379,9 +379,9 @@
 
 
       <section id="fc-view" class="hidden" aria-label="Administración KODEX">
-        <div class="ka-shell">
+        <div class="ka-shell" id="ka-shell">
           <aside class="ka-sidebar" aria-label="Menú de administración">
-            <div class="ka-brand"><span class="ka-brand-mark"></span><div><strong>KODEX ADMIN</strong><small>Administración privada</small></div></div>
+            <div class="ka-brand"><span class="ka-brand-mark"></span><div class="ka-brand-text"><strong>KODEX ADMIN</strong><small>Administración privada</small></div><button type="button" id="ka-collapse" aria-label="Plegar menú" aria-expanded="true" aria-controls="ka-tabs" title="Plegar menú">‹</button></div>
             <nav id="ka-tabs" class="ka-menu" aria-label="Módulos administrativos"></nav>
           </aside>
           <div class="ka-workspace">
@@ -400,7 +400,7 @@
 
             <div id="fc-pages" class="hidden">
               <section data-fc-page="finance" class="ka-page hidden">
-                <div class="ka-finance-summary" id="fc-stats"></div>
+                <div class="ka-finance-summary" id="fc-stats"></div><div id="fc-charts"></div>
                 <div class="ka-quick-links">
                   <button type="button" data-ka-go="movements"><strong>Movimientos de dinero</strong><span>Gastos, cobros, retiros y pagos</span></button>
                   <button type="button" data-ka-go="cashflow"><strong>Flujo de caja</strong><span>Entradas, salidas y conciliación</span></button>
@@ -411,9 +411,9 @@
               <section data-fc-page="movements" class="ka-page hidden">
                 <div class="ka-section card">
                   <div class="ka-section-head"><div><h2 class="card-title">Movimientos del mes</h2><p class="muted">Entradas y salidas registradas.</p></div><button type="button" class="btn btn-primary" id="fc-new-movement">+ Nuevo movimiento</button></div>
-                  <div id="fc-movements" class="ka-table-scroll"></div>
+                  <div class="ka-filter-grid" id="fc-filters"></div><div id="fc-movements" class="ka-table-scroll"></div>
                 </div>
-                <div class="card ka-form-panel hidden" id="fc-movement-panel">
+                <dialog class="card ka-form-panel" id="fc-movement-panel" aria-labelledby="fc-movement-title">
                   <div class="ka-section-head"><h2 class="card-title" id="fc-movement-title">Nuevo movimiento</h2><button type="button" class="btn btn-secondary" id="fc-hide-movement">Cerrar</button></div>
                   <p class="muted">No dupliques publicidad o comisiones como gastos operativos. Registra los pagos en su categoría.</p>
                   <form id="fc-movement-form">
@@ -424,7 +424,7 @@
               <label class="field"><span>Descripción</span><textarea id="fc-description" maxlength="300" required placeholder="Ej. combustible de entrega, retiro personal"></textarea></label>
               <div class="form-actions"><button class="btn btn-secondary hidden" type="button" id="fc-cancel-edit">Cancelar</button><button class="btn btn-primary" type="submit" id="fc-save-movement">Guardar movimiento</button></div>
             </form>
-                </div>
+                </dialog>
               </section>
               <section data-fc-page="cashflow" class="ka-page hidden">
                 <div class="card ka-section"><div class="ka-section-head"><h2 class="card-title">Conciliación de caja</h2><button type="button" class="btn btn-primary" data-ka-go="closings">Registrar cierre</button></div>
@@ -435,8 +435,8 @@
               </section>
               <section data-fc-page="closings" class="ka-page hidden">
                 <div class="card ka-section"><div class="ka-section-head"><div><h2 class="card-title">Historial de capital</h2><p class="muted">Saldos registrados al cierre.</p></div><button type="button" class="btn btn-primary" id="fc-new-close">+ Nuevo cierre</button></div><div id="fc-history" class="ka-table-scroll"></div></div>
-                <div class="card ka-form-panel hidden" id="fc-close-panel">
-                  <div class="ka-section-head"><h2 class="card-title">Registrar cierre</h2><button type="button" class="btn btn-secondary" id="fc-hide-close">Cerrar</button></div>
+                <dialog class="card ka-form-panel" id="fc-close-panel" aria-labelledby="fc-close-title">
+                  <div class="ka-section-head"><h2 class="card-title" id="fc-close-title">Registrar cierre</h2><button type="button" class="btn btn-secondary" id="fc-hide-close">Cerrar</button></div>
                   <p class="muted">Valora el inventario al costo y resta las deudas. Usa solo fondos del negocio. Registra el cierre de apertura y el cierre final del período.</p>
                   <form id="fc-close-form">
             <label class="field"><span>Fecha del cierre</span><input id="fc-close-date" type="date" required></label>
@@ -444,7 +444,7 @@
             <label class="field"><span>Nota opcional</span><textarea id="fc-close-note" maxlength="300"></textarea></label>
             <button class="btn btn-primary" type="submit" id="fc-save-close">Guardar cierre</button>
           </form>
-                </div>
+                </dialog>
               </section>
               <section data-fc-page="budget" class="ka-page hidden">
                 <div class="card ka-section ka-budget-card"><h2 class="card-title">Límite mensual de retiros</h2><p class="muted">Define cuánto puedes retirar personalmente sin confundirlo con gastos del negocio.</p>
@@ -545,8 +545,8 @@
 
 <!-- @supabase/supabase-js 2.120.0 (MIT), copia fija dentro del sitio: no depende de un CDN externo -->
 <script src="vendor/supabase-js-2.120.0.js"></script>
-<script src="finance-control.js?v=20261228c"></script>
-<script src="admin-erp.js?v=20261228c"></script>
+<script src="finance-control.js?v=20261228d"></script>
+<script src="admin-erp.js?v=20261228d"></script>
 <script src="app.js?v=20261228b"></script>
 </body>
 </html>
