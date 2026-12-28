@@ -116,7 +116,7 @@ async function fcLoad() {
   }
 }
 function fcEdit(r) {
-  if(!isOwner()||!r) return;
+  if(!isOwner()||!r||r.purchase_id) return;
   fcEditing=r.id; $('fc-movement-date').value=r.movement_date; $('fc-kind').value=r.kind;
   $('fc-account').value=r.account; $('fc-amount').value=r.amount_dop; $('fc-description').value=r.description;
   $('fc-save-movement').textContent='Guardar cambios'; $('fc-cancel-edit').classList.remove('hidden');
@@ -131,7 +131,7 @@ function fcToggleClose(open){fcDialog('fc-close-panel','fc-new-close',open);}
 function fcRenderMovements(){
  const rows=fcMovementRows.filter(r=>(!fcFilters.kind||r.kind===fcFilters.kind)&&(!fcFilters.account||r.account===fcFilters.account)&&(!fcFilters.from||r.movement_date>=fcFilters.from)&&(!fcFilters.to||r.movement_date<=fcFilters.to)&&(!fcFilters.search||String(r.description||'').toLocaleLowerCase('es').includes(fcFilters.search.toLocaleLowerCase('es'))));
  $('fc-movements').innerHTML=fcTable(['Fecha','Tipo','Cuenta','Monto','Descripción','Acciones'],rows.slice().reverse().map(r=>
-      fcCells([fmtDMY(r.movement_date),FC_TYPES[r.kind][0],r.account==='bank'?'Banco':'Efectivo',fmtMoney(r.amount_dop),r.description]).replace('</tr>','<td><button type="button" class="link-green" data-edit="'+esc(r.id)+'">Editar</button> <button type="button" class="link-red" data-delete="'+esc(r.id)+'">Eliminar</button></td></tr>')));
+      fcCells([fmtDMY(r.movement_date),FC_TYPES[r.kind][0],r.account==='bank'?'Banco':'Efectivo',fmtMoney(r.amount_dop),r.description]).replace('</tr>',r.purchase_id?'<td><span class="ka-chip ka-chip-good">Vinculado a compra</span></td></tr>':'<td><button type="button" class="link-green" data-edit="'+esc(r.id)+'">Editar</button> <button type="button" class="link-red" data-delete="'+esc(r.id)+'">Eliminar</button></td></tr>')));
  if(!rows.length)$('fc-movements').insertAdjacentHTML('beforeend','<p class="ka-empty">No hay movimientos que coincidan.</p>');
  $('fc-movements').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>fcEdit(rows.find(r=>r.id===b.dataset.edit)));
  $('fc-movements').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>fcDelete(b.dataset.delete,b));
