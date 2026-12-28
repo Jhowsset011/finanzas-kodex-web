@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Finanzas KODEX</title>
 <link rel="stylesheet" href="styles.css?v=20261223a">
-<link rel="stylesheet" href="admin-erp.css?v=20261228b">
+<link rel="stylesheet" href="admin-erp.css?v=20261228c">
 </head>
 <body>
 
@@ -48,7 +48,7 @@
       <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>
       <span>Dashboard</span>
     </button>
-    <button class="nav-btn hidden" id="nav-capital"><svg viewBox="0 0 24 24"><path d="M3 18h18M4 15l5-5 4 3 7-8M15 5h5v5"/></svg><span>Capital</span></button>
+    <button class="nav-btn hidden" id="nav-capital"><svg viewBox="0 0 24 24"><path d="M3 18h18M4 15l5-5 4 3 7-8M15 5h5v5"/></svg><span>Admin</span></button>
   </nav>
 
   <main class="main">
@@ -378,24 +378,45 @@
       </section>
 
 
-      <section id="fc-view" class="hidden">
-        <div class="view-head">
-          <div class="eyebrow">Solo propietario</div>
-          <h1 class="title">Control de capital</h1>
-          <button type="button" class="btn btn-primary" id="ka-open">Abrir KODEX ADMIN</button>
-          <div class="head-actions"><button type="button" class="link-green" id="fc-refresh">Recargar</button><button type="button" class="link-red" id="fc-logout">Cerrar sesión</button></div>
-        </div>
-        <div class="card">
-          <label class="field"><span>Mes financiero</span><input type="month" id="fc-month" required></label>
-          <p id="fc-status" class="muted" role="status"></p>
-          <p class="muted">Este panel no modifica ventas ni comisiones. La publicidad se resta del resultado financiero, no de la parte del vendedor. Los gastos y cobros se registran manualmente.</p>
-        </div>
-        <div class="stats-row" id="fc-stats"></div>
-        <div class="dash-grid">
-          <div class="card">
-            <h2 class="card-title">Movimientos de dinero</h2>
-            <p class="muted">Registra cobros reales de ventas, compras, gastos, retiros y pagos. Para transferir entre banco y efectivo, registra una salida y una entrada por el mismo monto. No registres publicidad ni comisiones como gasto operativo: ya se descuentan en su propio cálculo. Registra los pagos en sus categorías correspondientes para conciliar efectivo.</p>
-            <form id="fc-movement-form">
+      <section id="fc-view" class="hidden" aria-label="Administración KODEX">
+        <div class="ka-shell">
+          <aside class="ka-sidebar" aria-label="Menú de administración">
+            <div class="ka-brand"><span class="ka-brand-mark"></span><div><strong>KODEX ADMIN</strong><small>Administración privada</small></div></div>
+            <nav id="ka-tabs" class="ka-menu" aria-label="Módulos administrativos"></nav>
+          </aside>
+          <div class="ka-workspace">
+            <div class="ka-mobile-menu"><label for="ka-mobile-nav">Módulo</label><select id="ka-mobile-nav"></select></div>
+            <header class="ka-screen-head">
+              <div><div class="ka-breadcrumb" id="ka-breadcrumb">Administración</div><h1 id="ka-title">Resumen ejecutivo</h1><p id="ka-subtitle" class="muted"></p></div>
+              <div class="ka-screen-tools">
+                <label class="field ka-period"><span>Período</span><input type="month" id="fc-month" required></label>
+                <input type="hidden" id="ka-month">
+                <button type="button" class="btn btn-secondary" id="fc-refresh">Actualizar</button>
+                <button type="button" class="link-red" id="fc-logout">Salir</button>
+              </div>
+            </header>
+            <p id="ka-status" class="ka-status-line muted" role="status"></p>
+            <p id="fc-status" class="ka-status-line muted hidden" role="status"></p>
+
+            <div id="fc-pages" class="hidden">
+              <section data-fc-page="finance" class="ka-page hidden">
+                <div class="ka-finance-summary" id="fc-stats"></div>
+                <div class="ka-quick-links">
+                  <button type="button" data-ka-go="movements"><strong>Movimientos de dinero</strong><span>Gastos, cobros, retiros y pagos</span></button>
+                  <button type="button" data-ka-go="cashflow"><strong>Flujo de caja</strong><span>Entradas, salidas y conciliación</span></button>
+                  <button type="button" data-ka-go="closings"><strong>Cierres de capital</strong><span>Saldos, activos y obligaciones</span></button>
+                  <button type="button" data-ka-go="budget"><strong>Presupuesto personal</strong><span>Control de retiros mensuales</span></button>
+                </div>
+              </section>
+              <section data-fc-page="movements" class="ka-page hidden">
+                <div class="ka-section card">
+                  <div class="ka-section-head"><div><h2 class="card-title">Movimientos del mes</h2><p class="muted">Entradas y salidas registradas.</p></div><button type="button" class="btn btn-primary" id="fc-new-movement">+ Nuevo movimiento</button></div>
+                  <div id="fc-movements" class="ka-table-scroll"></div>
+                </div>
+                <div class="card ka-form-panel hidden" id="fc-movement-panel">
+                  <div class="ka-section-head"><h2 class="card-title" id="fc-movement-title">Nuevo movimiento</h2><button type="button" class="btn btn-secondary" id="fc-hide-movement">Cerrar</button></div>
+                  <p class="muted">No dupliques publicidad o comisiones como gastos operativos. Registra los pagos en su categoría.</p>
+                  <form id="fc-movement-form">
               <label class="field"><span>Fecha</span><input id="fc-movement-date" type="date" required></label>
               <label class="field"><span>Tipo</span><select id="fc-kind" required></select></label>
               <label class="field"><span>Cuenta</span><select id="fc-account"><option value="bank">Banco</option><option value="cash">Efectivo</option></select></label>
@@ -403,48 +424,40 @@
               <label class="field"><span>Descripción</span><textarea id="fc-description" maxlength="300" required placeholder="Ej. combustible de entrega, retiro personal"></textarea></label>
               <div class="form-actions"><button class="btn btn-secondary hidden" type="button" id="fc-cancel-edit">Cancelar</button><button class="btn btn-primary" type="submit" id="fc-save-movement">Guardar movimiento</button></div>
             </form>
-          </div>
-          <div class="card">
-            <h2 class="card-title">Presupuesto personal mensual</h2>
-            <form id="fc-budget-form">
-              <label class="field"><span>Límite mensual (RD$)</span><input id="fc-limit" type="number" min="0" step="0.01" required inputmode="decimal"></label>
-              <p id="fc-budget-note" class="muted"></p>
-              <button class="btn btn-primary" id="fc-save-budget" type="submit">Guardar límite</button>
-            </form>
-          </div>
-        </div>
-        <div class="card">
-          <h2 class="card-title">Flujo de caja y conciliación</h2>
-          <p class="muted">Compara los saldos reales al cierre con los esperados según los movimientos registrados. Una diferencia no demuestra pérdida ni fraude; requiere revisión.</p>
-          <div id="fc-reconciliation" aria-live="polite"></div>
-        </div>
-        <div class="card">
-          <h2 class="card-title">Registrar cierre de capital</h2>
-          <p class="muted">Registra al final del día. Valora el inventario al costo y resta las deudas. Excluye fondos personales de la cuenta compartida y no dupliques efectivo o cuentas por cobrar en otros activos. Registra el cierre del día anterior al inicio del mes y otro al cierre del período.</p>
-          <form id="fc-close-form">
+                </div>
+              </section>
+              <section data-fc-page="cashflow" class="ka-page hidden">
+                <div class="card ka-section"><div class="ka-section-head"><h2 class="card-title">Conciliación de caja</h2><button type="button" class="btn btn-primary" data-ka-go="closings">Registrar cierre</button></div>
+                  <p class="muted">Compara los saldos reales con los esperados. Una diferencia requiere revisión.</p>
+                  <div id="fc-reconciliation" aria-live="polite"></div>
+                </div>
+                <div class="ka-callout"><strong>Recuerda</strong><p>Una venta registrada no confirma que el dinero haya sido cobrado. Registra los cobros y pagos efectivamente realizados.</p></div>
+              </section>
+              <section data-fc-page="closings" class="ka-page hidden">
+                <div class="card ka-section"><div class="ka-section-head"><div><h2 class="card-title">Historial de capital</h2><p class="muted">Saldos registrados al cierre.</p></div><button type="button" class="btn btn-primary" id="fc-new-close">+ Nuevo cierre</button></div><div id="fc-history" class="ka-table-scroll"></div></div>
+                <div class="card ka-form-panel hidden" id="fc-close-panel">
+                  <div class="ka-section-head"><h2 class="card-title">Registrar cierre</h2><button type="button" class="btn btn-secondary" id="fc-hide-close">Cerrar</button></div>
+                  <p class="muted">Valora el inventario al costo y resta las deudas. Usa solo fondos del negocio. Registra el cierre de apertura y el cierre final del período.</p>
+                  <form id="fc-close-form">
             <label class="field"><span>Fecha del cierre</span><input id="fc-close-date" type="date" required></label>
             <div class="row3" id="fc-fields"></div>
             <label class="field"><span>Nota opcional</span><textarea id="fc-close-note" maxlength="300"></textarea></label>
             <button class="btn btn-primary" type="submit" id="fc-save-close">Guardar cierre</button>
           </form>
-        </div>
-        <div class="card">
-          <h2 class="card-title">Historial de movimientos del mes</h2>
-          <div id="fc-movements" style="overflow-x:auto"></div>
-        </div>
-        <div class="card">
-          <h2 class="card-title">Historial de capital</h2>
-          <div id="fc-history" style="overflow-x:auto"></div>
-        </div>
-        <div class="card hidden" id="ka-panel">
-          <div class="panel-head">
-            <div><div class="eyebrow">Administración · exclusivo del propietario</div><h2 class="title">KODEX ADMIN</h2></div>
-            <button type="button" class="link-green" id="ka-refresh">Recargar</button>
+                </div>
+              </section>
+              <section data-fc-page="budget" class="ka-page hidden">
+                <div class="card ka-section ka-budget-card"><h2 class="card-title">Límite mensual de retiros</h2><p class="muted">Define cuánto puedes retirar personalmente sin confundirlo con gastos del negocio.</p>
+                  <form id="fc-budget-form">
+              <label class="field"><span>Límite mensual (RD$)</span><input id="fc-limit" type="number" min="0" step="0.01" required inputmode="decimal"></label>
+              <p id="fc-budget-note" class="muted"></p>
+              <button class="btn btn-primary" id="fc-save-budget" type="submit">Guardar límite</button>
+            </form>
+                </div>
+              </section>
+            </div>
+            <div id="ka-panel"><div id="ka-content" aria-live="polite"></div></div>
           </div>
-          <label class="field"><span>Mes de análisis</span><input type="month" id="ka-month" required></label>
-          <p class="muted" id="ka-status" role="status"></p>
-          <div class="pills ka-tabs" id="ka-tabs" aria-label="Módulos administrativos"></div>
-          <div id="ka-content"></div>
         </div>
       </section>
     </div>
@@ -532,8 +545,8 @@
 
 <!-- @supabase/supabase-js 2.120.0 (MIT), copia fija dentro del sitio: no depende de un CDN externo -->
 <script src="vendor/supabase-js-2.120.0.js"></script>
-<script src="finance-control.js?v=20261228b"></script>
-<script src="admin-erp.js?v=20261228b"></script>
+<script src="finance-control.js?v=20261228c"></script>
+<script src="admin-erp.js?v=20261228c"></script>
 <script src="app.js?v=20261228b"></script>
 </body>
 </html>
