@@ -47,6 +47,7 @@
       <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>
       <span>Dashboard</span>
     </button>
+    <button class="nav-btn hidden" id="nav-capital"><svg viewBox="0 0 24 24"><path d="M3 18h18M4 15l5-5 4 3 7-8M15 5h5v5"/></svg><span>Capital</span></button>
   </nav>
 
   <main class="main">
@@ -375,6 +376,65 @@
         </div>
       </section>
 
+
+      <section id="fc-view" class="hidden">
+        <div class="view-head">
+          <div class="eyebrow">Solo propietario</div>
+          <h1 class="title">Control de capital</h1>
+          <div class="head-actions"><button type="button" class="link-green" id="fc-refresh">Recargar</button><button type="button" class="link-red" id="fc-logout">Cerrar sesión</button></div>
+        </div>
+        <div class="card">
+          <label class="field"><span>Mes financiero</span><input type="month" id="fc-month" required></label>
+          <p id="fc-status" class="muted" role="status"></p>
+          <p class="muted">Este panel no modifica ventas ni comisiones. La publicidad se resta del resultado financiero, no de la parte del vendedor. Los gastos y cobros se registran manualmente.</p>
+        </div>
+        <div class="stats-row" id="fc-stats"></div>
+        <div class="dash-grid">
+          <div class="card">
+            <h2 class="card-title">Movimientos de dinero</h2>
+            <p class="muted">Registra cobros reales de ventas, compras, gastos, retiros y pagos. Para transferir entre banco y efectivo, registra una salida y una entrada por el mismo monto. No registres publicidad ni comisiones como gasto operativo: ya se descuentan en su propio cálculo. Registra los pagos en sus categorías correspondientes para conciliar efectivo.</p>
+            <form id="fc-movement-form">
+              <label class="field"><span>Fecha</span><input id="fc-movement-date" type="date" required></label>
+              <label class="field"><span>Tipo</span><select id="fc-kind" required></select></label>
+              <label class="field"><span>Cuenta</span><select id="fc-account"><option value="bank">Banco</option><option value="cash">Efectivo</option></select></label>
+              <label class="field"><span>Monto (RD$)</span><input id="fc-amount" type="number" step="0.01" min="0.01" required inputmode="decimal"></label>
+              <label class="field"><span>Descripción</span><textarea id="fc-description" maxlength="300" required placeholder="Ej. combustible de entrega, retiro personal"></textarea></label>
+              <div class="form-actions"><button class="btn btn-secondary hidden" type="button" id="fc-cancel-edit">Cancelar</button><button class="btn btn-primary" type="submit" id="fc-save-movement">Guardar movimiento</button></div>
+            </form>
+          </div>
+          <div class="card">
+            <h2 class="card-title">Presupuesto personal mensual</h2>
+            <form id="fc-budget-form">
+              <label class="field"><span>Límite mensual (RD$)</span><input id="fc-limit" type="number" min="0" step="0.01" required inputmode="decimal"></label>
+              <p id="fc-budget-note" class="muted"></p>
+              <button class="btn btn-primary" id="fc-save-budget" type="submit">Guardar límite</button>
+            </form>
+          </div>
+        </div>
+        <div class="card">
+          <h2 class="card-title">Flujo de caja y conciliación</h2>
+          <p class="muted">Compara los saldos reales al cierre con los esperados según los movimientos registrados. Una diferencia no demuestra pérdida ni fraude; requiere revisión.</p>
+          <div id="fc-reconciliation" aria-live="polite"></div>
+        </div>
+        <div class="card">
+          <h2 class="card-title">Registrar cierre de capital</h2>
+          <p class="muted">Registra al final del día. Valora el inventario al costo y resta las deudas. Excluye fondos personales de la cuenta compartida y no dupliques efectivo o cuentas por cobrar en otros activos. Registra el cierre del día anterior al inicio del mes y otro al cierre del período.</p>
+          <form id="fc-close-form">
+            <label class="field"><span>Fecha del cierre</span><input id="fc-close-date" type="date" required></label>
+            <div class="row3" id="fc-fields"></div>
+            <label class="field"><span>Nota opcional</span><textarea id="fc-close-note" maxlength="300"></textarea></label>
+            <button class="btn btn-primary" type="submit" id="fc-save-close">Guardar cierre</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2 class="card-title">Historial de movimientos del mes</h2>
+          <div id="fc-movements" style="overflow-x:auto"></div>
+        </div>
+        <div class="card">
+          <h2 class="card-title">Historial de capital</h2>
+          <div id="fc-history" style="overflow-x:auto"></div>
+        </div>
+      </section>
     </div>
   </main>
 </div>
@@ -460,6 +520,7 @@
 
 <!-- @supabase/supabase-js 2.120.0 (MIT), copia fija dentro del sitio: no depende de un CDN externo -->
 <script src="vendor/supabase-js-2.120.0.js"></script>
-<script src="app.js?v=20261223a"></script>
+<script src="finance-control.js?v=20261228a"></script>
+<script src="app.js?v=20261228a"></script>
 </body>
 </html>
