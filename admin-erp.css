@@ -102,3 +102,50 @@
 @media print{#fc-view .ka-sidebar,#fc-view .ka-mobile-menu,#fc-view .ka-screen-tools,#fc-view #ka-status,#fc-view #fc-status{display:none!important}#fc-view .ka-shell{display:block}#fc-view .ka-section{border:0;margin:0;padding:0}}
 
 @media print{body:has(#fc-view:not(.hidden))>#view-main{display:block!important}body:has(#fc-view:not(.hidden)) #view-main>.topbar,body:has(#fc-view:not(.hidden)) #view-main>.sidebar{display:none!important}body:has(#fc-view:not(.hidden)) #view-main>.main{margin:0;padding:20px}#fc-view .ka-section{break-inside:avoid}}
+
+/* V3 · navigation, native dialogs, data filters and interactive charts */
+#fc-view .ka-brand{gap:8px;padding:15px 12px}
+#fc-view .ka-brand-text{flex:1;min-width:0}
+#fc-view #ka-collapse{background:#17212d;border:1px solid #2a3948;color:#cfdae5;border-radius:6px;font-size:23px;line-height:1;width:27px;height:30px;flex:none;cursor:pointer}
+#fc-view .ka-nav-link{display:flex;align-items:center;gap:8px}
+#fc-view .ka-nav-icon{font-size:16px;line-height:1;flex:0 0 18px;text-align:center;color:#9aaabd}
+#fc-view .ka-nav-link.active .ka-nav-icon{color:#67e799}
+@media(min-width:801px){
+ #fc-view .ka-shell.ka-collapsed{grid-template-columns:65px minmax(0,1fr)}
+ #fc-view .ka-collapsed .ka-brand{justify-content:center;padding:12px 6px}
+ #fc-view .ka-collapsed .ka-brand-text,#fc-view .ka-collapsed .ka-brand-mark,#fc-view .ka-collapsed .ka-nav-label,#fc-view .ka-collapsed .ka-group-links,#fc-view .ka-collapsed .ka-menu summary::after{display:none}
+ #fc-view .ka-collapsed .ka-menu{padding:9px 6px}
+ #fc-view .ka-collapsed .ka-menu summary,#fc-view .ka-collapsed .ka-nav-link{padding:11px 6px;justify-content:center}
+ #fc-view .ka-collapsed .ka-menu details[open]>summary{background:#14271e;color:#baf5c9}
+}
+#fc-view dialog.ka-form-panel{position:fixed;inset:0;margin:auto;max-height:calc(100dvh - 32px);width:min(700px,calc(100vw - 28px));max-width:none;overflow:auto;color:var(--text);box-shadow:0 20px 90px #0009;z-index:1000;border:1px solid #344557;border-top:3px solid var(--green);padding:24px}
+#fc-view dialog:not([open]){display:none}
+#fc-view dialog::backdrop{background:#050a12c9;backdrop-filter:blur(3px)}
+#fc-view dialog .ka-section-head{flex-wrap:nowrap}
+#fc-view dialog .ka-section-head .btn{width:auto;flex:none}
+#fc-view .ka-filter-grid{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:0 0 15px}
+#fc-view .ka-filter-grid .field{flex:1 1 145px;max-width:260px;min-width:0;margin:0}
+#fc-view .ka-filter-grid .field span{font-size:11px}
+#fc-view .ka-filter-grid .btn{flex:none}
+#fc-view .ka-chip{display:inline-block;border-radius:20px;padding:5px 9px;font-size:11px;font-weight:700;white-space:normal}
+#fc-view .ka-chip-good{color:#9ef5b7;background:#163a25}
+#fc-view .ka-chip-warn{color:#f4d18d;background:#3c2e16}
+#fc-view .ka-chip-bad{color:#ffb2ad;background:#43232a}
+#fc-view .ka-alert-list .ka-alert-critical{border-left-color:#ef716d;background:#351e22}
+#fc-view .ka-primary-stats .ka-stat:first-child{background:#10231a;border-color:#245b38}
+#fc-view .ka-primary-stats .ka-stat:nth-child(2){background:var(--ka-panel);border-color:var(--ka-line)}
+#fc-view .ka-chart-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:13px 0}
+#fc-view .ka-chart-tab{background:#17232f;color:#b5c4d2;border:1px solid #2a3948;border-radius:7px;padding:9px 13px;font-size:12px;font-weight:700;cursor:pointer}
+#fc-view .ka-chart-tab.active{background:#16422b;border-color:#359757;color:#b3f7c6}
+#fc-view .ka-chart-plot{height:205px;display:flex;gap:4px;align-items:stretch;padding:14px 6px 25px;background:#0d151e;border:1px solid var(--ka-line);border-radius:9px;margin:12px 0;overflow-x:auto}
+#fc-view .ka-chart-point{position:relative;min-width:22px;flex:1 0 22px;max-width:100px;border:none;background:linear-gradient(to bottom,transparent 49.5%,#314454 49.5%,#314454 50.5%,transparent 50.5%);cursor:pointer;border-radius:3px;color:#aab5c3;padding:0}
+#fc-view .ka-chart-point.selected{background-color:#1d3040;outline:1px solid #456779}
+#fc-view .ka-chart-bar{position:absolute;width:56%;left:22%;border-radius:4px 4px 0 0;min-height:3px;pointer-events:none}
+#fc-view .ka-chart-bar.positive{bottom:50%;background:#38c878}
+#fc-view .ka-chart-bar.negative{top:50%;background:#f17e78;border-radius:0 0 4px 4px}
+#fc-view .ka-chart-day{position:absolute;top:calc(100% + 5px);left:0;right:0;font-size:10px;text-align:center}
+#fc-view .ka-chart-detail{background:#17232f;border-radius:8px;padding:12px 14px;font-size:13px;font-weight:650;margin-top:10px}
+#fc-view .ka-chart-detail+.field,#fc-view .ka-chart-plot+.field{max-width:330px;margin:0}
+@media(max-width:480px){#fc-view dialog.ka-form-panel{padding:16px}#fc-view .ka-filter-grid .field{flex-basis:125px;max-width:none}#fc-view .ka-chart-plot{height:175px}}
+
+#fc-view .ka-menu summary{justify-content:flex-start;gap:7px}#fc-view .ka-menu summary::after{margin-left:auto}#fc-view .ka-menu summary .ka-nav-label{flex:1}
