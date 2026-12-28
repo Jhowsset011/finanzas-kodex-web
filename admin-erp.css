@@ -1,15 +1,104 @@
-/* Scoped styles: never affect legacy sales, history or seller UI. */
-#ka-panel .ka-tabs {display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 22px}
-#ka-panel .ka-tabs .pill {white-space:normal;text-align:left}
-#ka-panel .ka-form {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;align-items:end;margin:16px 0 24px}
-#ka-panel .ka-form .field {margin:0}
-#ka-panel .ka-form button {align-self:end}
-#ka-panel .ka-actions {display:flex;gap:6px;flex-wrap:wrap}
-#ka-panel .ka-actions .btn {padding:6px 10px;font-size:12px}
-#ka-panel .ka-stats {grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
-#ka-panel .ka-stats .stat .s-value {overflow-wrap:anywhere;font-size:22px}
-#ka-panel h2 {margin:18px 0 10px}
-#ka-panel #ka-content>button,#ka-panel #ka-content>select {margin:6px 8px 6px 0}
-#ka-panel table {margin-bottom:16px}
-#ka-panel .muted {line-height:1.5}
-@media print {body:has(#ka-panel:not(.hidden)) #fc-view > :not(#ka-panel){display:none!important} #ka-panel #ka-tabs,#ka-panel #ka-refresh,#ka-panel>label,#ka-panel #ka-status{display:none!important}}
+/* Scoped exclusively to the administration view. The original sales, history
+   and seller screens retain their own HTML, styles and behavior. */
+.wrap:has(> #fc-view:not(.hidden)){max-width:1520px}
+#fc-view{--ka-panel:#111720;--ka-line:#212b37;--ka-muted:#97a3b2;--ka-soft:#151e29;color:var(--text);min-width:0}
+#fc-view .ka-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:26px;align-items:start}
+#fc-view .ka-sidebar{position:sticky;top:76px;max-height:calc(100dvh - 102px);overflow:auto;background:#0c121a;border:1px solid var(--ka-line);border-radius:14px;scrollbar-width:thin}
+#fc-view .ka-brand{display:flex;align-items:center;gap:11px;padding:21px 16px 18px;border-bottom:1px solid var(--ka-line)}
+#fc-view .ka-brand-mark{display:block;width:28px;height:28px;flex:0 0 28px;border:2px solid var(--green);border-radius:8px;box-shadow:inset 0 0 0 5px #102c20;background:var(--green)}
+#fc-view .ka-brand strong{font-size:14px;font-weight:800;letter-spacing:.04em;display:block}
+#fc-view .ka-brand small{font-size:11px;display:block;color:var(--ka-muted)}
+#fc-view .ka-menu{display:flex;flex-direction:column;gap:6px;padding:14px 10px}
+#fc-view .ka-nav-link,#fc-view .ka-menu summary{width:100%;text-align:left;background:transparent;border:0;border-radius:7px;color:#aab5c3;font-family:inherit;font-weight:600;font-size:13px;line-height:1.4;padding:11px 12px;cursor:pointer}
+#fc-view .ka-nav-link{display:block;font-size:13px;font-weight:650;border-left:3px solid transparent}
+#fc-view .ka-nav-link:hover,#fc-view .ka-menu summary:hover{background:var(--ka-soft);color:#fff}
+#fc-view .ka-nav-link.active{background:#14271e;color:#baf5c9;border-left-color:var(--green);font-weight:750}
+#fc-view .ka-menu details{border-top:1px solid #17202a;padding-top:5px}
+#fc-view .ka-menu summary{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:750;list-style:none}
+#fc-view .ka-menu summary::-webkit-details-marker{display:none}
+#fc-view .ka-menu summary::after{content:"+";color:var(--ka-muted);font-size:17px;line-height:1;font-weight:400}
+#fc-view .ka-menu details[open]>summary::after{content:"−"}
+#fc-view .ka-group-links{padding:2px 0 6px 9px;display:grid;gap:2px}
+#fc-view .ka-group-links .ka-nav-link{padding:9px 8px;font-size:12.5px}
+#fc-view .ka-workspace{min-width:0}
+#fc-view .ka-mobile-menu{display:none}
+#fc-view .ka-screen-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:4px 0 22px;flex-wrap:wrap}
+#fc-view .ka-breadcrumb{font-weight:650;font-size:12px;color:var(--ka-muted);margin-bottom:7px}
+#fc-view .ka-screen-head h1{font-size:clamp(25px,3vw,37px);line-height:1.14;letter-spacing:-.9px;font-weight:780;margin:0 0 7px}
+#fc-view .ka-screen-head p{font-size:13px;color:var(--ka-muted);max-width:610px;line-height:1.5}
+#fc-view .ka-screen-tools{display:flex;align-items:flex-end;gap:9px;flex-wrap:wrap}
+#fc-view .ka-period{margin:0;min-width:155px}
+#fc-view .ka-period span{margin:0 0 4px;font-size:11px}
+#fc-view .ka-period input{min-height:39px;max-width:230px;padding:8px 10px;color-scheme:dark}
+#fc-view .ka-screen-tools .btn{height:39px}
+#fc-view .ka-screen-tools .link-red{padding:10px 6px;font-size:12px}
+#fc-view .ka-status-line{margin:-13px 0 15px;font-size:12px;min-height:0}
+#fc-view .ka-status-line:empty{display:none}
+#fc-view .ka-section,#fc-view .ka-form-panel{background:var(--ka-panel);border-color:var(--ka-line);border-radius:12px;padding:21px;margin:0 0 18px;min-width:0}
+#fc-view .ka-section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+#fc-view .card-title{font-size:18px;font-weight:750;letter-spacing:-.25px;margin:0 0 5px}
+#fc-view .muted{font-size:12px;line-height:1.55;color:var(--ka-muted)}
+#fc-view .ka-section-head .muted{max-width:540px}
+#fc-view .ka-section>h2:not(:first-child){margin:24px 0 8px}
+#fc-view .btn{padding:10px 15px;font-size:13px;border-radius:8px;white-space:normal;min-height:38px}
+#fc-view .btn-secondary{background:#1b2633;color:#dbe3ee;border:1px solid #2a3948}
+#fc-view .btn-secondary:hover{background:#253445;color:white}
+#fc-view .ka-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
+#fc-view .ka-stat{padding:17px 15px;background:var(--ka-panel);border:1px solid var(--ka-line);border-radius:11px;min-width:0}
+#fc-view .ka-stat .s-value{font-size:clamp(20px,2vw,26px);font-weight:780;letter-spacing:-.5px;overflow-wrap:anywhere}
+#fc-view .ka-stat .s-label{font-size:12px;color:#aeb8c5;line-height:1.4}
+#fc-view .ka-stat .s-sub{font-size:11px;line-height:1.4;color:var(--ka-muted)}
+#fc-view .ka-primary-stats .ka-stat{min-height:120px;padding:18px 16px}
+#fc-view .ka-primary-stats .ka-stat:nth-child(2){border-color:#245b38;background:#10231a}
+#fc-view .ka-secondary-stats .ka-stat{min-height:92px}
+#fc-view .ka-secondary-stats .s-value{font-size:21px}
+#fc-view .ka-overview-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:15px}
+#fc-view .ka-quick-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 0}
+#fc-view .ka-quick-links button{display:block;text-align:left;border:1px solid #2b3947;border-radius:9px;background:#131c26;color:var(--text);padding:15px;min-height:78px}
+#fc-view .ka-quick-links button:hover{border-color:#328552;background:#14251c}
+#fc-view .ka-quick-links strong{font-size:13px;font-weight:750;display:block}
+#fc-view .ka-quick-links span{font-size:11.5px;color:var(--ka-muted);display:block;margin-top:4px;line-height:1.4}
+#fc-view .ka-alert-list{list-style:none;padding:0;display:grid;gap:8px;margin:12px 0}
+#fc-view .ka-alert-list li{border-left:3px solid var(--amber);background:#201d17;padding:10px 12px;border-radius:5px;font-size:13px;line-height:1.45}
+#fc-view .ka-empty,#fc-view .ka-empty-state{background:#0e151d;border:1px dashed #263442;color:var(--ka-muted);padding:22px 15px;border-radius:8px;text-align:center;margin:12px 0;font-size:13px}
+#fc-view .ka-empty-state strong{display:block;color:#e6edf4;margin-bottom:5px;font-size:15px}
+#fc-view .ka-callout{padding:16px;background:#14231c;border:1px solid #2b4d39;border-radius:10px;font-size:13px;color:#c9ded1}
+#fc-view .ka-callout strong{display:block;margin-bottom:5px}
+#fc-view .ka-page{display:flex;flex-direction:column;min-width:0}
+#fc-view .ka-form-panel{order:-1;border-top:2px solid var(--green)}
+#fc-view .ka-form,#fc-view #fc-movement-form,#fc-view #fc-close-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:end;margin-top:16px}
+#fc-view .ka-form .field,#fc-view #fc-movement-form .field,#fc-view #fc-close-form .field{margin:0;min-width:0}
+#fc-view .ka-form label:has(textarea),#fc-view #fc-movement-form label:has(textarea),#fc-view #fc-close-form label:has(textarea),#fc-view .ka-form-actions,#fc-view .form-actions,#fc-view #fc-fields{grid-column:1/-1}
+#fc-view .ka-form-actions,#fc-view .form-actions{display:flex;gap:9px;justify-content:flex-end}
+#fc-view #fc-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#fc-view #fc-save-close{justify-self:start}
+#fc-view .ka-budget-card{max-width:540px}
+#fc-view .ka-budget-card form{margin-top:14px}
+#fc-view .ka-budget-card p{margin-bottom:12px}
+#fc-view .field input,#fc-view .field select,#fc-view .field textarea,#fc-view .ka-list-toolbar input,#fc-view .ka-mobile-menu select,#fc-view #ka-content>section>select{background:#0d151e;border:1px solid #2a3948;border-radius:8px;color:#e9eff5;font:inherit;font-size:13px;padding:10px 12px;min-width:0}
+#fc-view .field input:focus,#fc-view .field select:focus,#fc-view .field textarea:focus,#fc-view input[type=search]:focus,#fc-view button:focus-visible,#fc-view summary:focus-visible,#fc-view select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+#fc-view #fc-reconciliation p{background:#101a24;border-left:3px solid #315541;padding:14px;margin-top:12px;border-radius:6px;font-size:14px}
+#fc-view .ka-list-toolbar{display:flex;align-items:center;gap:14px;justify-content:space-between;margin-bottom:12px}
+#fc-view .ka-list-toolbar input{width:min(100%,340px)}
+#fc-view .ka-table-scroll,#fc-view .ka-list-container{overflow-x:auto;max-width:100%;min-width:0}
+#fc-view table.data{width:100%;border-collapse:collapse;min-width:440px}
+#fc-view table.data th{font-size:11px;color:#aab5c3;padding:11px 10px;background:#121d28;white-space:nowrap}
+#fc-view table.data td{font-size:12.5px;padding:13px 10px;max-width:230px;overflow-wrap:anywhere;border-bottom:1px solid #24303a}
+#fc-view table.data tbody tr:hover{background:#16212d}
+#fc-view .ka-actions{display:flex;gap:5px;flex-wrap:wrap;min-width:130px}
+#fc-view .ka-actions .btn{padding:5px 7px;font-size:11px;min-height:28px}
+#fc-view .ka-actions .btn:last-child{color:#f0a5a0;border-color:#5b3438}
+#fc-view .ka-details-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+#fc-view .ka-details-grid>div{padding:12px;border-radius:8px;background:#0e1721;min-width:0}
+#fc-view .ka-details-grid dt{font-size:11px;color:var(--ka-muted);margin-bottom:5px}
+#fc-view .ka-details-grid dd{font-size:14px;overflow-wrap:anywhere}
+#fc-view #ka-content>h2{margin:22px 0 10px;font-size:17px}
+#fc-view #ka-content>div:not(.ka-stats):not(.ka-overview-grid){min-width:0}
+#fc-view #ka-content>section>p{margin:5px 0 14px}
+#fc-view #ka-content>section>button,#fc-view #ka-content>section>select{margin:6px 8px 6px 0}
+@media(max-width:1200px){#fc-view .ka-shell{grid-template-columns:190px minmax(0,1fr);gap:19px}#fc-view .ka-stats{grid-template-columns:repeat(2,minmax(0,1fr))}#fc-view .ka-overview-grid{grid-template-columns:1fr}}
+@media(max-width:800px){#fc-view .ka-shell{grid-template-columns:minmax(0,1fr);gap:0}#fc-view .ka-sidebar{display:none}#fc-view .ka-mobile-menu{display:flex;align-items:center;gap:12px;background:#101821;border:1px solid var(--ka-line);padding:10px 12px;border-radius:9px;margin-bottom:17px}#fc-view .ka-mobile-menu label{font-size:12px;font-weight:700}#fc-view .ka-mobile-menu select{flex:1;width:100%}#fc-view .ka-screen-head{margin-top:0;gap:13px}#fc-view .ka-section,#fc-view .ka-form-panel{padding:16px}#fc-view .ka-screen-tools{width:100%}#fc-view .ka-period{flex:1}#fc-view .ka-period input{max-width:none}}
+@media(max-width:480px){#fc-view .ka-stats{gap:8px}#fc-view .ka-stat,#fc-view .ka-primary-stats .ka-stat{padding:12px;min-height:0}#fc-view .ka-stat .s-value{font-size:19px}#fc-view .ka-stat .s-label{font-size:11px}#fc-view .ka-quick-links{grid-template-columns:1fr}#fc-view .ka-form,#fc-view #fc-movement-form,#fc-view #fc-close-form,#fc-view #fc-fields,#fc-view .ka-details-grid{grid-template-columns:1fr}#fc-view .ka-list-toolbar{align-items:flex-start;flex-direction:column;gap:7px}#fc-view .ka-list-toolbar input{width:100%}#fc-view .ka-section-head .btn{width:100%}}
+@media print{#fc-view .ka-sidebar,#fc-view .ka-mobile-menu,#fc-view .ka-screen-tools,#fc-view #ka-status,#fc-view #fc-status{display:none!important}#fc-view .ka-shell{display:block}#fc-view .ka-section{border:0;margin:0;padding:0}}
+
+@media print{body:has(#fc-view:not(.hidden))>#view-main{display:block!important}body:has(#fc-view:not(.hidden)) #view-main>.topbar,body:has(#fc-view:not(.hidden)) #view-main>.sidebar{display:none!important}body:has(#fc-view:not(.hidden)) #view-main>.main{margin:0;padding:20px}#fc-view .ka-section{break-inside:avoid}}
