@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Finanzas KODEX</title>
 <link rel="stylesheet" href="styles.css?v=20261223a">
+<link rel="stylesheet" href="admin-erp.css?v=20261228b">
 </head>
 <body>
 
@@ -381,6 +382,7 @@
         <div class="view-head">
           <div class="eyebrow">Solo propietario</div>
           <h1 class="title">Control de capital</h1>
+          <button type="button" class="btn btn-primary" id="ka-open">Abrir KODEX ADMIN</button>
           <div class="head-actions"><button type="button" class="link-green" id="fc-refresh">Recargar</button><button type="button" class="link-red" id="fc-logout">Cerrar sesión</button></div>
         </div>
         <div class="card">
@@ -433,6 +435,16 @@
         <div class="card">
           <h2 class="card-title">Historial de capital</h2>
           <div id="fc-history" style="overflow-x:auto"></div>
+        </div>
+        <div class="card hidden" id="ka-panel">
+          <div class="panel-head">
+            <div><div class="eyebrow">Administración · exclusivo del propietario</div><h2 class="title">KODEX ADMIN</h2></div>
+            <button type="button" class="link-green" id="ka-refresh">Recargar</button>
+          </div>
+          <label class="field"><span>Mes de análisis</span><input type="month" id="ka-month" required></label>
+          <p class="muted" id="ka-status" role="status"></p>
+          <div class="pills ka-tabs" id="ka-tabs" aria-label="Módulos administrativos"></div>
+          <div id="ka-content"></div>
         </div>
       </section>
     </div>
@@ -520,7 +532,8 @@
 
 <!-- @supabase/supabase-js 2.120.0 (MIT), copia fija dentro del sitio: no depende de un CDN externo -->
 <script src="vendor/supabase-js-2.120.0.js"></script>
-<script src="finance-control.js?v=20261228a"></script>
-<script src="app.js?v=20261228a"></script>
+<script src="finance-control.js?v=20261228b"></script>
+<script src="admin-erp.js?v=20261228b"></script>
+<script src="app.js?v=20261228b"></script>
 </body>
 </html>
