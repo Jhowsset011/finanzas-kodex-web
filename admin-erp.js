@@ -9,9 +9,9 @@ const kaDate=(key,label,optional=false)=>kaField(key,label,'date',{optional});
 const kaRef=kaField('product_ref','Referencia del producto (ID o referencia del catálogo)','text');
 const kaLink=(key,label,table)=>kaField(key,label,'link',{table,optional:true});
 const KA_CONFIG={
- inventory:{title:'Inventario físico',help:'Una fila por referencia. Actualiza el conteo físico; no modifica existencias ni ventas originales. La antigüedad corresponde a la unidad más antigua.',fields:[kaRef,kaField('name','Producto'),kaInt('quantity','Unidades contadas'),kaInt('min_quantity','Stock mínimo'),kaMoney('unit_cost','Costo unitario RD$'),kaDate('oldest_date','Fecha de la unidad más antigua'),kaDate('counted_date','Fecha del conteo'),kaNote]},
+ inventory:{title:'Inventario físico',help:'Una fila por referencia. Las recepciones de compras integradas se suman aquí; corrige con un conteo físico cuando corresponda. No se modifican las ventas originales.',fields:[kaRef,kaField('name','Producto'),kaInt('quantity','Unidades contadas'),kaInt('min_quantity','Stock mínimo'),kaMoney('unit_cost','Costo unitario RD$'),kaDate('oldest_date','Fecha de la unidad más antigua'),kaDate('counted_date','Fecha del conteo'),kaNote]},
  suppliers:{title:'Proveedores',fields:[kaField('name','Proveedor'),kaField('contact','Contacto','text',{optional:true}),kaField('phone','Teléfono','tel',{optional:true}),kaField('terms','Condiciones / crédito','text',{optional:true}),kaNote]},
- purchases:{title:'Compras y órdenes',help:'Registra compras, abonos y vencimientos. Una orden no cambia el inventario ni crea movimientos de caja automáticamente; actualiza el conteo y registra pagos en Capital para evitar duplicados.',fields:[kaLink('supplier_id','Proveedor','suppliers'),kaDate('purchase_date','Fecha'),kaField('reference','Orden / factura'),kaRef,kaInt('quantity','Cantidad',{min:1}),kaMoney('unit_cost','Costo unitario RD$'),kaMoney('extras','Costos adicionales RD$'),kaMoney('paid','Pagado acumulado RD$'),kaDate('due_date','Vencimiento',true),kaChoice('status','Estado',{planned:'Planificada',ordered:'Ordenada',received:'Recibida',cancelled:'Cancelada'}),kaNote]},
+ purchases:{title:'Compras y órdenes',help:'Registra la compra una sola vez: los pagos se reflejan en Movimientos y las unidades recibidas se agregan al inventario. Puedes vincular pagos y conteos ya registrados para evitar duplicados.',fields:[kaLink('supplier_id','Proveedor','suppliers'),kaDate('purchase_date','Fecha'),kaField('reference','Orden / factura'),kaRef,kaInt('quantity','Cantidad',{min:1}),kaMoney('unit_cost','Costo unitario RD$'),kaMoney('extras','Costos adicionales RD$'),kaMoney('paid','Total pagado hasta hoy RD$'),kaDate('due_date','Vencimiento',true),kaChoice('status','Estado',{planned:'Planificada',ordered:'Ordenada',received:'Recibida',cancelled:'Cancelada'}),kaNote]},
  customers:{title:'Clientes y seguimiento CRM',fields:[kaField('name','Cliente'),kaField('phone','Teléfono','tel',{optional:true}),kaField('email','Correo','email',{optional:true}),kaChoice('stage','Etapa',{lead:'Interesado',contacted:'Contactado',quoted:'Cotizado',customer:'Cliente',lost:'No concretado'}),kaDate('next_contact','Próximo seguimiento',true),kaNote]},
  warranties:{title:'Garantías y servicio',fields:[kaLink('customer_id','Cliente','customers'),kaField('reference','Caso / número de serie'),kaRef,kaDate('opened_date','Fecha de apertura'),kaDate('expiration_date','Vencimiento de garantía',true),kaChoice('status','Estado',{open:'Abierto',diagnosis:'Diagnóstico',supplier:'Con proveedor',resolved:'Resuelto',rejected:'Rechazado'}),kaNote]},
  campaigns:{title:'Marketing y campañas',help:'Captura manual de Meta Ads. El margen atribuido debe estar después de comisiones y antes de publicidad. No se suma al gasto registrado en Capital.',fields:[kaDate('campaign_date','Fecha'),kaField('name','Campaña'),kaMoney('spend','Inversión RD$'),kaInt('messages','Mensajes'),kaInt('attributed_sales','Ventas atribuidas'),kaMoney('revenue','Ingresos atribuidos RD$'),kaMoney('commercial_margin','Margen atribuido RD$',{min:-999999999999}),kaNote]},
@@ -147,15 +147,15 @@ function kaRecordFromForm(form,config){
 }
 function kaExtras(key,r){
  if(key==='inventory')return [kaM(r.quantity*kaN(r.unit_cost)),String(kaAge(r.oldest_date))+' días',r.quantity<=r.min_quantity?'Revisar reposición':'OK'];
- if(key==='purchases')return [kaM(r.quantity*kaN(r.unit_cost)+kaN(r.extras)),r.status==='cancelled'?'—':kaM(kaDue(r))];
+ if(key==='purchases')return [kaM(r.quantity*kaN(r.unit_cost)+kaN(r.extras)),r.status==='cancelled'?'—':kaM(kaDue(r)),r.receipt_processed?(r.receipt_mode==='counted'?'Ya contado':'Inventario actualizado'):'Por recibir / verificar'];
  if(key==='campaigns')return [r.messages?kaM(r.spend/r.messages):'—',r.attributed_sales?kaM(r.spend/r.attributed_sales):'—',r.messages?(r.attributed_sales/r.messages*100).toFixed(1)+'%':'—',r.spend?(r.revenue/r.spend).toFixed(2)+'x':'—',kaM(kaN(r.commercial_margin)-kaN(r.spend))];
  if(key==='documents')return [kaM(r.quantity*kaN(r.unit_price))];
  if(key==='goals'){const t=kaTotals(),v=({sales:t.sales,net:t.net,capital_growth:t.growth,withdrawals_max:t.withdrawals})[r.metric];return [kaInMonth(r.month)&&v!==null?kaM(v):'—',kaInMonth(r.month)&&v!==null?(r.metric==='withdrawals_max'?v<=r.target:v>=r.target)?'Cumplida':'Pendiente':'—'];}
  return [];
 }
-const KA_EXTRAS={inventory:['Valor al costo','Antigüedad máxima','Alerta'],purchases:['Total','Pendiente'],campaigns:['Costo/mensaje','Costo/venta','Ventas/mensajes','ROAS','Margen menos publicidad'],documents:['Total'],goals:['Actual (estimado)','Estado']};
+const KA_EXTRAS={inventory:['Valor al costo','Antigüedad máxima','Alerta'],purchases:['Total','Pendiente','Recepción'],campaigns:['Costo/mensaje','Costo/venta','Ventas/mensajes','ROAS','Margen menos publicidad'],documents:['Total'],goals:['Actual (estimado)','Estado']};
 const KA_NEW={inventory:'Nuevo conteo',suppliers:'Nuevo proveedor',purchases:'Nueva compra',customers:'Nuevo cliente',warranties:'Nueva garantía',campaigns:'Nueva campaña',competition:'Nuevo precio observado',goals:'Nueva meta',documents:'Nuevo documento'};
-const KA_LIST_FIELDS={inventory:['name','product_ref','quantity','unit_cost'],suppliers:['name','contact','phone','terms'],purchases:['reference','supplier_id','purchase_date','status'],customers:['name','phone','stage','next_contact'],warranties:['reference','customer_id','product_ref','status'],campaigns:['name','campaign_date','spend','revenue'],competition:['product_ref','competitor','channel','price'],goals:['month','metric','target'],documents:['reference','kind','customer_id','status']};
+const KA_LIST_FIELDS={inventory:['name','product_ref','quantity','unit_cost'],suppliers:['name','contact','phone','terms'],purchases:['reference','product_ref','quantity','purchase_date','status'],customers:['name','phone','stage','next_contact'],warranties:['reference','customer_id','product_ref','status'],campaigns:['name','campaign_date','spend','revenue'],competition:['product_ref','competitor','channel','price'],goals:['month','metric','target'],documents:['reference','kind','customer_id','status']};
 function kaPanel(title,sub){const p=kaEl('section');p.className='card ka-section';if(title)p.append(kaHeading(title));if(sub)p.append(kaP(sub));return p;}
 function kaGoButton(label,target,sub,after){const b=kaEl('button');b.type='button';b.className='ka-shortcut';b.append(kaEl('strong',label),kaEl('span',sub));b.onclick=()=>{kaSelectTab(target);if(after)after();};return b;}
 function kaRenderCrud(root,key){
@@ -171,7 +171,7 @@ function kaRenderCrud(root,key){
  const fields=KA_LIST_FIELDS[key].map(k=>c.fields.find(f=>f.key===k)).filter(Boolean);
  const actions=r=>{const div=kaEl('div');div.className='ka-actions';
   const view=kaButton('Ver',()=>{kaDetailsId=kaDetailsId===r.id?null:r.id;kaCreateOpen=false;kaEditId=null;kaRender();$('ka-details')?.scrollIntoView({block:'nearest',behavior:'smooth'});});
-  div.append(view,kaButton('Editar',()=>{kaEditId=r.id;kaCreateOpen=true;kaDetailsId=null;kaRender();}),kaButton('Eliminar',async()=>{if(!isOwner()||!confirm('¿Eliminar este registro administrativo?'))return;try{const {error}=await sb.from('admin_'+key).delete().eq('id',r.id);if(error)throw error;kaEditId=null;kaDetailsId=null;kaCreateOpen=false;await kaLoad();}catch(e){toast(dbError(e,'No se pudo eliminar; puede tener registros vinculados.'),true);}}));return div;};
+  div.append(view,kaButton('Editar',()=>{kaEditId=r.id;kaCreateOpen=true;kaDetailsId=null;kaRender();}));if(key==='purchases'&&(r.receipt_processed||kaN(r.paid)>0||r.status==='received'))return div;div.append(kaButton('Eliminar',async()=>{if(!isOwner()||!confirm('¿Eliminar este registro administrativo?'))return;try{const {error}=await sb.from('admin_'+key).delete().eq('id',r.id);if(error)throw error;kaEditId=null;kaDetailsId=null;kaCreateOpen=false;await kaLoad();}catch(e){toast(dbError(e,'No se pudo eliminar; puede tener registros vinculados.'),true);}}));return div;};
  const renderList=()=>{const q=kaSearch.trim().toLocaleLowerCase('es'),matches=rows.slice().reverse().filter(r=>kaMatches(key,r,q,kaFilters));count.textContent=matches.length+' de '+rows.length+' registros';
   if(!matches.length){const empty=kaEl('div');empty.className='ka-empty-state';empty.append(kaEl('strong',rows.length?'No hay coincidencias':'Todavía no hay registros'),kaP(rows.length?'Prueba con otros filtros.':'Usa el botón de arriba para agregar el primer registro.'));list.replaceChildren(empty);return;}
   list.replaceChildren(kaTable([...fields.map(f=>f.label),...(KA_EXTRAS[key]||[]),'Acciones'],matches.map(r=>[...fields.map(f=>kaCell(f,r)),...kaExtras(key,r),actions(r)])));};
@@ -180,10 +180,11 @@ function kaRenderCrud(root,key){
   const editor=kaEl('dialog');editor.id='ka-editor';editor.className='card ka-form-panel';editor.setAttribute('aria-labelledby','ka-editor-title');const dismiss=()=>{kaCreateOpen=false;kaEditId=null;kaCloseEditor();kaRender();};editor.oncancel=e=>{e.preventDefault();if(!save.disabled)dismiss();};const h=kaEl('div');h.className='ka-section-head';const title=kaHeading(editing?'Editar registro':KA_NEW[key]);title.id='ka-editor-title';h.append(title,kaButton('Cerrar',()=>{if(!save.disabled)dismiss();}));editor.append(h);const form=kaEl('form');form.className='ka-form';
   c.fields.forEach(f=>form.append(kaFieldInput(f,editing)));
   if(key==='inventory'&&!editing){const ref=form.elements.namedItem('product_ref'),name=form.elements.namedItem('name'),cost=form.elements.namedItem('unit_cost');ref.addEventListener('change',()=>{const p=productsCache.find(p=>String(p.reference||p.id)===ref.value||String(p.id)===ref.value);if(p){if(!name.value)name.value=p.name||'';if(Number(cost.value)===0)cost.value=String(kaN(p.cost_dop));}});}
+  const purchase=key==='purchases'?kaPurchaseControls(form,editing):null;
   const save=kaEl('button',editing?'Guardar cambios':'Guardar registro');save.className='btn btn-primary';save.type='submit';const foot=kaEl('div');foot.className='ka-form-actions';foot.append(kaButton('Cancelar',()=>{if(!save.disabled)dismiss();}),save);form.append(foot);
   form.onsubmit=async e=>{e.preventDefault();if(!isOwner()||save.disabled)return;save.disabled=true;try{
-    const row=kaRecordFromForm(form,c);const query=sb.from('admin_'+key);const {error}=await (editing?query.update(row).eq('id',editing.id):query.insert(row));if(error)throw error;
-    kaEditId=null;kaCreateOpen=false;kaDetailsId=null;kaCloseEditor();await kaLoad();toast('Guardado.');
+    const row=kaRecordFromForm(form,c);if(purchase){const {error}=await sb.rpc('kodex_save_purchase_v5',purchase.args(row));if(error)throw error;}else{const query=sb.from('admin_'+key);const {error}=await (editing?query.update(row).eq('id',editing.id):query.insert(row));if(error)throw error;}
+    kaEditId=null;kaCreateOpen=false;kaDetailsId=null;kaCloseEditor();await kaLoad();toast(purchase?'Compra, caja e inventario actualizados según corresponda.':'Guardado.');
    }catch(e){toast(dbError(e,e instanceof Error?e.message:'No se pudo guardar. Revisa valores y duplicados.'),true);}finally{save.disabled=false;}};
   editor.append(form);root.append(editor);editor.showModal();
  }
@@ -197,7 +198,7 @@ function kaRenderCrud(root,key){
    const days=Number(todayISO().slice(-2));root.append(kaHeading('Cobertura aproximada de inventario'),kaTable(['Producto','Conteo físico','Ventas del mes','Días de cobertura estimados'],rows.map(r=>{const p=productsCache.find(p=>String(p.id)===r.product_ref||String(p.reference)===r.product_ref),g=counts.get(String(p?.reference||p?.id||r.product_ref)),u=g?.units||0;return [r.name,r.quantity,u,u?Math.round(r.quantity*days/u):'Sin ventas en el mes'];})));
    root.append(kaP('Cobertura aproximada basada en las ventas del mes y el último conteo manual, no en existencias sincronizadas en tiempo real.'));
   }
-  root.append(kaP('El conteo es manual. Las ventas del mes no se restan automáticamente del conteo físico, para no duplicar movimientos.'));
+  root.append(kaP('Las compras recibidas se suman desde Compras; los conteos manuales corrigen existencias. Las ventas del mes no se restan automáticamente, para preservar el módulo original y evitar duplicaciones.'));
  }
  if(key==='purchases'){
   const group=new Map();rows.filter(r=>r.status!=='cancelled').forEach(r=>{const name=kaData.suppliers.find(s=>s.id===r.supplier_id)?.name||'Sin proveedor',k=r.product_ref+' / '+name,g=group.get(k)||{cost:0,qty:0};g.cost+=r.quantity*kaN(r.unit_cost)+kaN(r.extras);g.qty+=r.quantity;group.set(k,g);});
@@ -370,3 +371,65 @@ function kaChartPanel(d){
 
 function kaIsMobile(){return typeof window.matchMedia==='function'&&window.matchMedia('(max-width: 720px)').matches;}
 function kaSetCollapsed(collapsed){const menu=$('ka-admin-menu');if(!menu)return;const hide=collapsed||!isOwner();menu.classList.toggle('hidden',hide);$('nav-capital').setAttribute('aria-expanded',String(!hide));}
+
+/* V5: a single purchase form. Authoritative changes are atomic in Supabase. */
+function kaPurchaseControls(form,editing){
+ const id=editing?.id||crypto.randomUUID(), get=k=>form.elements.namedItem(k), paidBefore=kaN(editing?.paid);
+ const box=kaEl('section');box.className='ka-purchase-sync';box.append(kaHeading('Pago y recepción'));
+ const totals=kaEl('div');totals.className='ka-purchase-summary';totals.setAttribute('aria-live','polite');box.append(totals);
+ const full=kaButton('Marcar pagada por completo',()=>{get('paid').value=String(Math.round((kaN(get('quantity').value)*kaN(get('unit_cost').value)+kaN(get('extras').value))*100)/100);refresh();});box.append(full);
+ const pay=kaEl('div');pay.className='ka-purchase-fields';
+ const link=kaEl('select');link.name='purchase_existing_movement';const ll=kaEl('label');ll.className='field';ll.append(kaEl('span','Movimiento de dinero'),link);pay.append(ll);
+ const account=kaFieldInput(kaChoice('purchase_account','¿De qué cuenta salió el dinero?',{bank:'Banco',cash:'Efectivo'}),null);
+ const ae=account.querySelector('select');const placeholder=kaEl('option','Seleccionar cuenta');placeholder.value='';ae.insertBefore(placeholder,ae.firstChild);ae.value='';
+ const date=kaFieldInput(kaDate('purchase_payment_date','Fecha real del pago'),null);
+ const de=date.querySelector('input');
+ const confirmLabel=kaEl('label');confirmLabel.className='ka-confirm-distinct';const distinct=kaEl('input');distinct.type='checkbox';distinct.name='purchase_distinct';confirmLabel.append(distinct,document.createTextNode(' Confirmo que es otro pago distinto aunque coincida el monto, día y cuenta.'));
+ const ph=kaP('Si ya anotaste la salida en Movimientos, vincúlala aquí. Solo se crea el abono nuevo, no el acumulado anterior. Se muestran movimientos sin vincular del período seleccionado.');
+ pay.append(account,date,confirmLabel,ph);box.append(pay);
+ const receive=kaEl('div');receive.className='ka-purchase-fields';
+ const mode=kaFieldInput(kaChoice('purchase_receipt_mode','Inventario al recibir',{add:'Agregar unidades al inventario',counted:'Ya incluí estas unidades en mi conteo'}),{purchase_receipt_mode:editing?.status==='received'&&!editing.receipt_processed?'counted':'add'});
+ const me=mode.querySelector('select');
+ const rd=kaFieldInput(kaDate('purchase_receipt_date','Fecha de recepción'),{purchase_receipt_date:todayISO()});
+ const re=rd.querySelector('input');
+ receive.append(mode,rd,kaP('Si ya hay inventario de esta referencia, se sumará la cantidad y se calculará el costo promedio ponderado, incluyendo extras. Si las unidades ya estaban contadas, elige la segunda opción.'));
+ box.append(receive);
+ const done=kaP('Recepción ya procesada. No se sumarán unidades otra vez; solo puedes añadir pagos o editar información sin modificar producto, cantidad ni costos.');box.append(done);
+ const locked=Boolean(editing?.receipt_processed);
+ if(locked){['product_ref','quantity','unit_cost','extras','status'].forEach(k=>{get(k).disabled=true;});}
+ get('paid').min=String(paidBefore);
+ function delta(){return Math.round((kaN(get('paid').value)-paidBefore)*100)/100;}
+ function candidates(){return (kaData.movements||[]).filter(m=>m.kind==='inventory'&&!m.purchase_id&&Math.round(kaN(m.amount_dop)*100)===Math.round(delta()*100));}
+ function refresh(){
+  const newPayment=delta(),total=kaN(get('quantity').value)*kaN(get('unit_cost').value)+kaN(get('extras').value),status=get('status').value;
+  const selected=link.value;link.replaceChildren();const first=kaEl('option','Registrar una salida nueva');first.value='';link.append(first);
+  const possible=newPayment>0?candidates():[];
+  possible.forEach(m=>{const o=kaEl('option',fmtDMY(m.movement_date)+' · '+(m.account==='bank'?'Banco':'Efectivo')+' · '+kaM(m.amount_dop)+' · '+m.description);o.value=m.id;link.append(o);});
+  link.value=possible.some(m=>m.id===selected)?selected:'';
+  const existing=possible.find(m=>m.id===link.value);
+  if(existing){ae.value=existing.account;de.value=existing.movement_date;}
+  pay.classList.toggle('hidden',newPayment<=0);link.disabled=newPayment<=0;ae.disabled=newPayment<=0||!!existing;de.disabled=newPayment<=0||!!existing;
+  ae.required=newPayment>0&&!existing;de.required=newPayment>0&&!existing;
+  const same=!existing&&newPayment>0&&possible.some(m=>m.account===ae.value&&m.movement_date===de.value);
+  confirmLabel.classList.toggle('hidden',!same);distinct.disabled=!same;distinct.required=same;if(!same)distinct.checked=false;
+  const getting=status==='received'&&!locked;receive.classList.toggle('hidden',!getting);me.disabled=!getting;re.disabled=!getting;me.required=getting;re.required=getting;
+  done.classList.toggle('hidden',!locked);
+  totals.replaceChildren(kaStats([['Total compra',kaM(total)],['Pago nuevo',kaM(newPayment)],['Por pagar',kaM(Math.max(0,total-kaN(get('paid').value)))]]));
+  const impact=kaEl('p',newPayment>0?(existing?'Caja: se vinculará una salida existente.':'Caja: se registrará una salida por '+kaM(newPayment)+'.'):'Caja: no se creará otra salida.');
+  const inventory=kaEl('p',getting?(me.value==='add'?'Inventario: se recibirán '+get('quantity').value+' unidades.':'Inventario: se marcará la recepción ya contada.'):(locked?'Inventario: recepción ya procesada.':'Inventario: sin cambios hasta recibir.'));
+  impact.className=inventory.className='muted';totals.append(impact,inventory);
+ }
+ form.append(box);['quantity','unit_cost','extras','paid','status'].forEach(k=>{get(k).addEventListener('input',refresh);get(k).addEventListener('change',refresh);});
+ [link,ae,de,me,re].forEach(el=>el.addEventListener('change',refresh));refresh();
+ return {args(row){
+  const product=kaCatalogProduct(row.product_ref);if(product&&!locked){const sameProduct=kaData.inventory.filter(r=>kaCatalogProduct(r.product_ref)?.id===product.id);if(sameProduct.length>1)throw Error('Hay más de un registro de este producto en inventario. Unifica el conteo antes de continuar.');row.product_ref=sameProduct[0]?.product_ref||String(product.reference||product.id);}
+  if(delta()<0)throw Error('El pagado acumulado no puede reducirse automáticamente.');
+  if(delta()>0&&(!ae.value||!de.value||de.value>todayISO()))throw Error('Selecciona cuenta y fecha del pago real.');
+  if(row.status==='received'&&!locked&&(!re.value||re.value>todayISO()||re.value<row.purchase_date))throw Error('Revisa la fecha de recepción.');
+  const existing=delta()>0&&link.value?link.value:null;
+  return {p_id:id,p_expected_paid:editing?paidBefore:null,p_expected_status:editing?.status||null,p_row:row,
+    p_account:delta()>0?ae.value:null,p_payment_date:delta()>0?de.value:null,p_existing_movement:existing,
+    p_receipt_mode:row.status==='received'&&!locked?me.value:null,p_receipt_date:row.status==='received'&&!locked?re.value:null,
+    p_product_name:product?.name||row.product_ref,p_confirm_distinct:!distinct.disabled&&distinct.checked};
+ }};
+}
