@@ -1268,7 +1268,7 @@ function renderStats() {
       statHTML('Costo productos', fmtMoney(costo), '') +
       statHTML('Envíos', fmtMoney(envios), '') +
       statHTML('Publicidad', fmtMoney(adTotal), 'Informativa: no se resta de la ganancia') +
-      statHTML('Margen comercial del dueño', (net < 0 ? '−' : '') + fmtMoney(Math.abs(net)),
+      statHTML('Ganancia neta', (net < 0 ? '−' : '') + fmtMoney(Math.abs(net)),
         'Margen ' + marginPct.toFixed(1) + '%' + (nPend ? ' · ' + nPend + ' con costo pendiente' : ''), net < 0 ? 'red' : '');
   } else {
     let share = 0, sharePaid = 0, shareUnpaid = 0;
