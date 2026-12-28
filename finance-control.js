@@ -24,6 +24,7 @@ function fcStatus(message,error=false) {
   $('fc-status').classList.toggle('error',error);
 }
 function fcReset() {
+  kaReset();
   fcRevision++; fcEditing=null;
   if(!$('fc-view')) return;
   $('fc-view').classList.add('hidden'); $('nav-capital').classList.add('hidden');
@@ -140,6 +141,7 @@ async function fcSave(e,button,action) {
 }
 function fcDate(id) {const d=$(id).value; if(!d||d>todayISO()||!$(id).checkValidity()) throw Error('Fecha inválida o futura.'); return d;}
 function fcBind() {
+  kaBind();
   $('nav-capital').onclick=fcShow;
   $('fc-month').max=todayISO().slice(0,7);
   $('fc-month').onchange=()=>{fcClearEdit();fcLoad();};
