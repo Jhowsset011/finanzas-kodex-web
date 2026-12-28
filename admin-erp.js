@@ -38,7 +38,7 @@ const kaAge=d=>Math.floor((Date.parse(todayISO())-Date.parse(d))/86400000);
 const kaDue=r=>Math.max(0,r.quantity*kaN(r.unit_cost)+kaN(r.extras)-kaN(r.paid));
 const kaStatus=(msg,err=false)=>{$('ka-status').textContent=msg;$('ka-status').classList.toggle('error',err);};
 function kaReset(){
- kaCloseEditor();kaVersion++;kaData=null;kaEditId=null;kaTab='overview';kaCreateOpen=false;kaDetailsId=null;kaSearch='';kaFilters={};kaChartMetric='capital';
+ kaSetCollapsed(true);kaCloseEditor();kaVersion++;kaData=null;kaEditId=null;kaTab='overview';kaCreateOpen=false;kaDetailsId=null;kaSearch='';kaFilters={};kaChartMetric='capital';
  if($('ka-panel')){$('ka-content').replaceChildren();$('ka-status').textContent='';$('ka-month').value='';$('ka-panel').classList.remove('hidden');$('fc-pages').classList.add('hidden');}
 }
 function kaUpdateNav(){
@@ -46,7 +46,6 @@ function kaUpdateNav(){
  $('ka-title').textContent=KA_TABS[kaTab];$('ka-subtitle').textContent=KA_SUBTITLES[kaTab]||'';$('ka-breadcrumb').textContent=group?'Administración / '+group[0]:'Administración';
  $('ka-tabs').querySelectorAll('[data-tab]').forEach(b=>{const active=b.dataset.tab===kaTab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  $('ka-tabs').querySelectorAll('details').forEach(d=>d.open=!!d.querySelector('[data-tab="'+kaTab+'"]'));
- $('ka-mobile-nav').value=kaTab;
 }
 function kaRefreshActive(){
  if(!isOwner())return;
@@ -56,6 +55,7 @@ function kaSelectTab(t){
  if(!isOwner()||!KA_TABS[t])return;
  kaCloseEditor();kaTab=t;kaEditId=null;kaCreateOpen=false;kaSearch='';kaDetailsId=null;kaFilters={};
  kaUpdateNav();
+ if(kaIsMobile()&&!$('ka-admin-menu').classList.contains('hidden')){kaSetCollapsed(true);$('ka-title').focus({preventScroll:true});}
  const finance=KA_FINANCE_TABS.has(t);
  $('ka-panel').classList.toggle('hidden',finance);$('fc-pages').classList.toggle('hidden',!finance);
  $('ka-status').classList.toggle('hidden',finance);$('fc-status').classList.toggle('hidden',!finance);
@@ -282,13 +282,17 @@ function kaRender(){
  else{const panel=kaPanel();({pricing:kaPrice,sellers:kaSellers,accounting:kaAccounting,assistant:kaAssistant,reports:kaReports,audit:kaAudit}[kaTab]||kaOverview)(panel);root.append(panel);}
 }
 function kaBind(){
- const menu=$('ka-tabs'),mobile=$('ka-mobile-nav');menu.replaceChildren();mobile.replaceChildren();
+ const menu=$('ka-tabs');menu.replaceChildren();
  const icons={overview:'▦',finance:'◈',movements:'⇄',cashflow:'↗',closings:'▣',budget:'◷',accounting:'▤',inventory:'▧',suppliers:'⊞',purchases:'▰',customers:'◎',warranties:'✓',documents:'▤',campaigns:'◉',pricing:'≋',competition:'↔',sellers:'♙',goals:'◈',assistant:'✦',reports:'▥',audit:'⊙'};
  const navButton=key=>{const b=kaEl('button');const icon=kaEl('span',icons[key]);icon.className='ka-nav-icon';icon.setAttribute('aria-hidden','true');const label=kaEl('span',KA_TABS[key]);label.className='ka-nav-label';b.append(icon,label);b.title=KA_TABS[key];b.setAttribute('aria-label',KA_TABS[key]);b.type='button';b.className='ka-nav-link';b.dataset.tab=key;b.onclick=()=>kaSelectTab(key);return b;};
- const option=key=>{const o=kaEl('option',KA_TABS[key]);o.value=key;return o;};
- menu.append(navButton('overview'));mobile.append(option('overview'));
- KA_GROUPS.forEach(([label,items])=>{const group=kaEl('details'),summary=kaEl('summary'),list=kaEl('div');const icon=kaEl('span',({Finanzas:'◈',Operaciones:'▧',Comercial:'◉',Gestión:'▥'})[label]);icon.className='ka-nav-icon';icon.setAttribute('aria-hidden','true');const caption=kaEl('span',label);caption.className='ka-nav-label';summary.append(icon,caption);summary.title=label;summary.setAttribute('aria-label',label);summary.onclick=e=>{if($('ka-shell').classList.contains('ka-collapsed')){e.preventDefault();kaSetCollapsed(false);group.open=true;}};list.className='ka-group-links';group.append(summary,list);items.forEach(k=>list.append(navButton(k)));menu.append(group);const optgroup=kaEl('optgroup');optgroup.label=label;items.forEach(k=>optgroup.append(option(k)));mobile.append(optgroup);});
- mobile.onchange=()=>kaSelectTab(mobile.value);$('ka-collapse').onclick=()=>kaSetCollapsed(!$('ka-shell').classList.contains('ka-collapsed'));kaUpdateNav();
+ menu.append(navButton('overview'));
+ KA_GROUPS.forEach(([label,items])=>{const group=kaEl('details'),summary=kaEl('summary'),list=kaEl('div');const icon=kaEl('span',({Finanzas:'◈',Operaciones:'▧',Comercial:'◉',Gestión:'▥'})[label]);icon.className='ka-nav-icon';icon.setAttribute('aria-hidden','true');const caption=kaEl('span',label);caption.className='ka-nav-label';summary.append(icon,caption);summary.title=label;summary.setAttribute('aria-label',label);list.className='ka-group-links';group.append(summary,list);items.forEach(k=>list.append(navButton(k)));menu.append(group);});
+ $('ka-collapse').onclick=()=>{kaSetCollapsed(true);$('nav-capital').focus();};
+ // Observe only the administrative screen; legacy navigation listeners remain unchanged.
+ if(typeof MutationObserver!=='undefined'){new MutationObserver(()=>{if($('fc-view').classList.contains('hidden'))kaSetCollapsed(true);}).observe($('fc-view'),{attributes:true,attributeFilter:['class']});}
+ document.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&!$('ka-admin-menu').classList.contains('hidden')&&kaIsMobile()&&!document.querySelector('dialog[open]')){kaSetCollapsed(true);$('nav-capital').focus();}});
+ document.addEventListener?.('pointerdown',e=>{if(kaIsMobile()&&!$('ka-admin-menu').classList.contains('hidden')&&!$('ka-admin-menu').contains(e.target)&&!$('nav-capital').contains(e.target))kaSetCollapsed(true);});
+ kaUpdateNav();
 }
 /* V3: visual tools operate only on loaded data and independent admin rows. */
 function kaCloseEditor(){const d=$('ka-editor');if(d?.open)d.close();}
@@ -364,4 +368,5 @@ function kaChartPanel(d){
  render(kaChartMetric);return card;
 }
 
-function kaSetCollapsed(collapsed){$('ka-shell').classList.toggle('ka-collapsed',collapsed);$('ka-collapse').textContent=collapsed?'›':'‹';$('ka-collapse').setAttribute('aria-expanded',String(!collapsed));$('ka-collapse').setAttribute('aria-label',collapsed?'Expandir menú':'Plegar menú');$('ka-collapse').title=collapsed?'Expandir menú':'Plegar menú';}
+function kaIsMobile(){return typeof window.matchMedia==='function'&&window.matchMedia('(max-width: 720px)').matches;}
+function kaSetCollapsed(collapsed){const menu=$('ka-admin-menu');if(!menu)return;const hide=collapsed||!isOwner();menu.classList.toggle('hidden',hide);$('nav-capital').setAttribute('aria-expanded',String(!hide));}
