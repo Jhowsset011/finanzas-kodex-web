@@ -40,3 +40,14 @@ No se cambian las migraciones, app.js, styles.css, los cálculos existentes ni l
 
 ## Rediseño V4 (2026-12-28)
 Se elimina la segunda barra lateral independiente. El menú administrativo se integra físicamente debajo de Admin en la navegación original Registrar / Dashboard / Admin. Al entrar en Admin, la barra lateral crece para mostrar los grupos y sus módulos; al pulsar Admin nuevamente o la acción de ocultar, vuelve a su ancho compacto sin cambiar de pantalla. Al regresar a Registrar o Dashboard se restauran los estilos originales. En móvil Admin despliega el mismo menú sobre la barra inferior y se cierra al elegir un módulo, pulsar fuera o Escape. El menú permanece oculto para vendedores; se conservan las verificaciones de rol y las políticas RLS anteriores. No se modifica app.js, styles.css, formularios originales, permisos, cálculos ni migraciones. Pruebas de sintaxis, comparación exacta de pantallas de venta, 21 pantallas, plegado escritorio/móvil y bloqueo por rol en DOM simulado superadas. Revisión visual en Chrome real pendiente; no publicar ni fusionar antes de respaldo y aprobación.
+
+## V5 — Compra integrada (caja e inventario)
+
+1. Aplicar primero `supabase/purchase_integration.sql` exclusivamente en la base de destino, después de verificar el proyecto. Es aditiva: conserva registros históricos y solo trabaja en las tablas administrativas.
+2. Publicar los archivos web de esta versión juntos. Las ventas, comisiones, historial y acceso de vendedores no cambian; `app.js` y `styles.css` permanecen idénticos.
+3. En Admin > Operaciones > Compras, registrar factura/referencia, producto, unidades, costo y extras. Indicar cuánto se pagó y cuenta bancaria/efectivo; si ya existe esa salida, seleccionar el movimiento coincidente del mes correspondiente.
+4. Si el estado es Recibida, indicar si se debe sumar al inventario o si esas unidades ya se incluyeron en un conteo anterior. La recepción crea o incrementa una fila de inventario por referencia y actualiza el costo promedio ponderado, incluyendo extras.
+5. Las órdenes sin recepción no aumentan inventario; una compra sin pago no genera salidas. Los abonos posteriores generan solo la diferencia del pagado acumulado. Los pagos y recepciones antiguas no se duplican automáticamente. Las ventas originales no descuentan el inventario físico.
+6. Los movimientos vinculados no se editan ni eliminan directamente. Las devoluciones o correcciones de pagos y recepción necesitan una conciliación aparte; no están automatizadas en V5.
+
+Prueba ejecutada en la base separada `finanzas-kodex-pruebas`: pago por banco y efectivo, abono, recepción con inventario existente y nuevo, costo promedio, vínculo con movimiento previo, prevención de duplicado y reintentos, bloqueo a vendedor y protección de movimientos/recepciones. Datos de prueba revertidos; hash de ventas y vendedores sin cambios. Formulario y navegación comprobados en DOM simulado.
