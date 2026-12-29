@@ -172,3 +172,14 @@
 #fc-view .ka-confirm-distinct input{margin-top:3px;accent-color:var(--green)}
 #fc-view .ka-purchase-fields select{width:100%}
 @media(max-width:480px){#fc-view .ka-purchase-fields{grid-template-columns:1fr}#fc-view .ka-purchase-summary .ka-stats{grid-template-columns:1fr}}
+
+/* V6 Omega connection */
+#fc-view .ka-omega-panel { border-color:#30503e; }
+#fc-view .ka-omega-state { padding:12px;border-radius:9px;background:#111d18; }
+#fc-view .ka-omega-settings { margin-top:14px;border:1px solid var(--ka-line);border-radius:10px;padding:12px; }
+#fc-view .ka-omega-settings summary { cursor:pointer;font-weight:700; }
+#fc-view .ka-omega-settings form { margin-top:15px; }
+#fc-view .ka-omega-settings form>p { grid-column:1/-1; }
+#fc-view .ka-omega-secret { display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0;padding:12px;border:1px solid #96743c;border-radius:10px;background:#241c0e; }
+#fc-view .ka-omega-secret>h2,#fc-view .ka-omega-secret>p,#fc-view .ka-omega-secret>input { width:100%; }
+#fc-view .ka-omega-log { margin:14px 0; }
