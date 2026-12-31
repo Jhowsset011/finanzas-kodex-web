@@ -183,3 +183,30 @@
 #fc-view .ka-omega-secret { display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0;padding:12px;border:1px solid #96743c;border-radius:10px;background:#241c0e; }
 #fc-view .ka-omega-secret>h2,#fc-view .ka-omega-secret>p,#fc-view .ka-omega-secret>input { width:100%; }
 #fc-view .ka-omega-log { margin:14px 0; }
+
+/* V7: primary navigation, just-in-time guide, and daily close. */
+#ka-admin-menu .ka-group-links .ka-nav-link{min-height:36px}
+#fc-view #ka-guide{margin-bottom:16px}
+#fc-view .ka-help-details{background:#101b19;border:1px solid #284638;border-radius:10px;padding:12px 15px}
+#fc-view .ka-help-details summary,#fc-view .ka-advanced-details>summary{cursor:pointer;font-size:13px;font-weight:700;color:#b4e8c7}
+#fc-view .ka-help-details p{margin:10px 0 0;font-size:13px}
+#fc-view .ka-advanced-details>summary{padding:4px 0}
+#fc-view .ka-advanced-details[open]>summary{margin-bottom:18px}
+#fc-view .ka-daily-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#fc-view .ka-daily-links .ka-shortcut{text-align:left;border:1px solid #293a46;border-radius:10px;background:#131c26;color:var(--text);padding:16px;min-height:84px}
+#fc-view .ka-daily-links .ka-shortcut:hover{background:#14251c;border-color:#368154}
+#fc-view .ka-daily-links strong{display:block;font-size:14px;margin-bottom:7px}
+#fc-view .ka-daily-links span{display:block;font-size:12px;color:var(--ka-muted);line-height:1.45}
+#fc-view .ka-cash-date{width:min(100%,220px);margin:14px 0}
+#fc-view .ka-cash-form{margin-top:14px;display:grid;gap:14px}
+#fc-view .ka-cash-accounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#fc-view .ka-cash-account{min-width:0;padding:17px;background:#0e151d;border:1px solid #293946;border-radius:10px}
+#fc-view .ka-cash-account table.data{min-width:0}
+#fc-view .ka-cash-account table.data td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+#fc-view .ka-cash-account table.data tr:last-child td{font-weight:750;color:#baf5c9}
+#fc-view .ka-cash-account>.field{margin-top:15px}
+#fc-view .ka-cash-difference{padding:12px;border-radius:7px;margin-top:10px;font-size:13px;font-weight:700}
+#fc-view .ka-cash-difference.good{background:#143821;color:#a8efbb}
+#fc-view .ka-cash-difference.warn{background:#362716;color:#f2d192}
+#fc-view .ka-cash-difference.neutral{background:#18232d;color:#abb7c6}
+@media(max-width:600px){#fc-view .ka-cash-accounts,#fc-view .ka-daily-links{grid-template-columns:1fr}}
