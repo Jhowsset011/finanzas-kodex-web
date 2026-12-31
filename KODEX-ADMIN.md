@@ -54,3 +54,11 @@ Prueba ejecutada en la base separada `finanzas-kodex-pruebas`: pago por banco y 
 
 ## V6 — muse / Omega
 Se incorpora un endpoint RPC de escritura con credencial dedicada, rotación y revocación por propietario, corte por fecha e importación multirenglón. Los pagos confirmados generan una salida por comprobante, y la recepción confirmada actualiza una sola vez el conteo y costo promedio; la compra queda pendiente mientras no llegue la mercancía o no se confirme el pago. No se sobreescriben cierres observados ni las tablas originales. V5 manual permanece disponible, pero los registros de Muse se protegen contra ediciones o eliminaciones desde la interfaz normal. Ver MUSE-OMEGA.md para protocolo y requisitos de evidencia. No publicar sin probar la migración y casos de integración en staging ni autorizar la activación.
+
+## V7 — rutina simple del propietario
+
+El menú de Admin tiene seis opciones directas: Inicio, Movimientos, Compras, Inventario, Cierre de caja y Reportes. Los módulos previamente disponibles permanecen en Administración avanzada. Cada acceso principal incluye «¿Cómo uso esta sección?». Muse puede continuar registrando compras con el usuario del propietario; el endpoint V6 queda disponible dentro de opciones avanzadas de Compras, sin activarlo ni cambiar sus permisos.
+
+El cierre de caja diario usa una tabla nueva e independiente `admin_cash_closings`. El servidor calcula el saldo inicial desde el último cierre diario o cierre de capital anterior (más los movimientos registrados en días intermedios); el saldo esperado solo usa movimientos reales en `finance_movements`. Si no hay saldo inicial, se guarda un punto de partida sin inventar diferencias. El propietario ingresa únicamente banco y efectivo reales, excluyendo fondos personales. Se guardan los importes y una instantánea de cálculo, no se crean movimientos ni se alteran ventas, inventario, pagos ni cierres de capital. Las correcciones previas requieren revisar los cierres siguientes. Los cierres completos de capital siguen en Administración avanzada.
+
+Antes del despliegue aplicar `supabase/daily_cash_closing.sql` (después de V6) y ejecutar `supabase/test_daily_cash_closing.sql` **solo en staging**. El nuevo módulo restringe las operaciones al propietario; la tabla solo permite lectura al propietario, el guardado usa RPC y detecta instantáneas desactualizadas.
