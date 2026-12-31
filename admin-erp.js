@@ -147,13 +147,13 @@ function kaRecordFromForm(form,config){
 }
 function kaExtras(key,r){
  if(key==='inventory')return [kaM(r.quantity*kaN(r.unit_cost)),String(kaAge(r.oldest_date))+' días',r.quantity<=r.min_quantity?'Revisar reposición':'OK'];
- if(key==='purchases')return [kaM(r.quantity*kaN(r.unit_cost)+kaN(r.extras)),r.status==='cancelled'?'—':kaM(kaDue(r)),r.receipt_processed?(r.receipt_mode==='counted'?'Ya contado':'Inventario actualizado'):'Por recibir / verificar'];
+ if(key==='purchases')return [kaM(r.quantity*kaN(r.unit_cost)+kaN(r.extras)),r.status==='cancelled'?'—':kaM(kaDue(r)),r.receipt_processed?(r.receipt_mode==='counted'?'Ya contado':'Inventario actualizado'):'Por recibir / verificar',r.omega_invoice_id?'Muse / Omega':'Manual'];
  if(key==='campaigns')return [r.messages?kaM(r.spend/r.messages):'—',r.attributed_sales?kaM(r.spend/r.attributed_sales):'—',r.messages?(r.attributed_sales/r.messages*100).toFixed(1)+'%':'—',r.spend?(r.revenue/r.spend).toFixed(2)+'x':'—',kaM(kaN(r.commercial_margin)-kaN(r.spend))];
  if(key==='documents')return [kaM(r.quantity*kaN(r.unit_price))];
  if(key==='goals'){const t=kaTotals(),v=({sales:t.sales,net:t.net,capital_growth:t.growth,withdrawals_max:t.withdrawals})[r.metric];return [kaInMonth(r.month)&&v!==null?kaM(v):'—',kaInMonth(r.month)&&v!==null?(r.metric==='withdrawals_max'?v<=r.target:v>=r.target)?'Cumplida':'Pendiente':'—'];}
  return [];
 }
-const KA_EXTRAS={inventory:['Valor al costo','Antigüedad máxima','Alerta'],purchases:['Total','Pendiente','Recepción'],campaigns:['Costo/mensaje','Costo/venta','Ventas/mensajes','ROAS','Margen menos publicidad'],documents:['Total'],goals:['Actual (estimado)','Estado']};
+const KA_EXTRAS={inventory:['Valor al costo','Antigüedad máxima','Alerta'],purchases:['Total','Pendiente','Recepción','Origen'],campaigns:['Costo/mensaje','Costo/venta','Ventas/mensajes','ROAS','Margen menos publicidad'],documents:['Total'],goals:['Actual (estimado)','Estado']};
 const KA_NEW={inventory:'Nuevo conteo',suppliers:'Nuevo proveedor',purchases:'Nueva compra',customers:'Nuevo cliente',warranties:'Nueva garantía',campaigns:'Nueva campaña',competition:'Nuevo precio observado',goals:'Nueva meta',documents:'Nuevo documento'};
 const KA_LIST_FIELDS={inventory:['name','product_ref','quantity','unit_cost'],suppliers:['name','contact','phone','terms'],purchases:['reference','product_ref','quantity','purchase_date','status'],customers:['name','phone','stage','next_contact'],warranties:['reference','customer_id','product_ref','status'],campaigns:['name','campaign_date','spend','revenue'],competition:['product_ref','competitor','channel','price'],goals:['month','metric','target'],documents:['reference','kind','customer_id','status']};
 function kaPanel(title,sub){const p=kaEl('section');p.className='card ka-section';if(title)p.append(kaHeading(title));if(sub)p.append(kaP(sub));return p;}
@@ -161,6 +161,7 @@ function kaGoButton(label,target,sub,after){const b=kaEl('button');b.type='butto
 function kaRenderCrud(root,key){
  const c=KA_CONFIG[key],rows=kaData[key],editing=rows.find(r=>r.id===kaEditId);
  const stats=kaModuleStats(key,rows);if(stats.length)root.append(kaStats(stats));
+ if(key==='purchases')root.append(kaOmegaPanel());
  const card=kaPanel(),head=kaEl('div');head.className='ka-section-head';
  const heading=kaEl('div');heading.append(kaHeading('Registros'),kaP(c.help||c.title));
  const add=kaEl('button','+ '+KA_NEW[key]);add.type='button';add.className='btn btn-primary';add.onclick=()=>{kaEditId=null;kaCreateOpen=true;kaDetailsId=null;kaRender();};head.append(heading,add);card.append(head);
@@ -171,7 +172,7 @@ function kaRenderCrud(root,key){
  const fields=KA_LIST_FIELDS[key].map(k=>c.fields.find(f=>f.key===k)).filter(Boolean);
  const actions=r=>{const div=kaEl('div');div.className='ka-actions';
   const view=kaButton('Ver',()=>{kaDetailsId=kaDetailsId===r.id?null:r.id;kaCreateOpen=false;kaEditId=null;kaRender();$('ka-details')?.scrollIntoView({block:'nearest',behavior:'smooth'});});
-  div.append(view,kaButton('Editar',()=>{kaEditId=r.id;kaCreateOpen=true;kaDetailsId=null;kaRender();}));if(key==='purchases'&&(r.receipt_processed||kaN(r.paid)>0||r.status==='received'))return div;div.append(kaButton('Eliminar',async()=>{if(!isOwner()||!confirm('¿Eliminar este registro administrativo?'))return;try{const {error}=await sb.from('admin_'+key).delete().eq('id',r.id);if(error)throw error;kaEditId=null;kaDetailsId=null;kaCreateOpen=false;await kaLoad();}catch(e){toast(dbError(e,'No se pudo eliminar; puede tener registros vinculados.'),true);}}));return div;};
+  div.append(view);if(key==='purchases'&&r.omega_invoice_id){div.append(kaEl('span','Sincronizada'));return div;}div.append(kaButton('Editar',()=>{kaEditId=r.id;kaCreateOpen=true;kaDetailsId=null;kaRender();}));if(key==='purchases'&&(r.receipt_processed||kaN(r.paid)>0||r.status==='received'))return div;div.append(kaButton('Eliminar',async()=>{if(!isOwner()||!confirm('¿Eliminar este registro administrativo?'))return;try{const {error}=await sb.from('admin_'+key).delete().eq('id',r.id);if(error)throw error;kaEditId=null;kaDetailsId=null;kaCreateOpen=false;await kaLoad();}catch(e){toast(dbError(e,'No se pudo eliminar; puede tener registros vinculados.'),true);}}));return div;};
  const renderList=()=>{const q=kaSearch.trim().toLocaleLowerCase('es'),matches=rows.slice().reverse().filter(r=>kaMatches(key,r,q,kaFilters));count.textContent=matches.length+' de '+rows.length+' registros';
   if(!matches.length){const empty=kaEl('div');empty.className='ka-empty-state';empty.append(kaEl('strong',rows.length?'No hay coincidencias':'Todavía no hay registros'),kaP(rows.length?'Prueba con otros filtros.':'Usa el botón de arriba para agregar el primer registro.'));list.replaceChildren(empty);return;}
   list.replaceChildren(kaTable([...fields.map(f=>f.label),...(KA_EXTRAS[key]||[]),'Acciones'],matches.map(r=>[...fields.map(f=>kaCell(f,r)),...kaExtras(key,r),actions(r)])));};
@@ -399,7 +400,7 @@ function kaPurchaseControls(form,editing){
  if(locked){['product_ref','quantity','unit_cost','extras','status'].forEach(k=>{get(k).disabled=true;});}
  get('paid').min=String(paidBefore);
  function delta(){return Math.round((kaN(get('paid').value)-paidBefore)*100)/100;}
- function candidates(){return (kaData.movements||[]).filter(m=>m.kind==='inventory'&&!m.purchase_id&&Math.round(kaN(m.amount_dop)*100)===Math.round(delta()*100));}
+ function candidates(){return (kaData.movements||[]).filter(m=>m.kind==='inventory'&&!m.purchase_id&&!m.omega_invoice_id&&Math.round(kaN(m.amount_dop)*100)===Math.round(delta()*100));}
  function refresh(){
   const newPayment=delta(),total=kaN(get('quantity').value)*kaN(get('unit_cost').value)+kaN(get('extras').value),status=get('status').value;
   const selected=link.value;link.replaceChildren();const first=kaEl('option','Registrar una salida nueva');first.value='';link.append(first);
@@ -432,4 +433,54 @@ function kaPurchaseControls(form,editing){
     p_receipt_mode:row.status==='received'&&!locked?me.value:null,p_receipt_date:row.status==='received'&&!locked?re.value:null,
     p_product_name:product?.name||row.product_ref,p_confirm_distinct:!distinct.disabled&&distinct.checked};
  }};
+}
+
+/* V6: owner-only Muse connection management. The generated key is displayed once and never stored in the browser. */
+function kaOmegaPanel(){
+ const section=kaPanel('Sincronización de Omega');
+ section.classList.add('ka-omega-panel');
+ const status=kaEl('div');status.className='ka-omega-state';status.append(kaP('Consultando conexión…'));section.append(status);
+ const details=kaEl('details');details.className='ka-omega-settings';const summary=kaEl('summary','Configurar conexión con Muse');details.append(summary);
+ const form=kaEl('form');form.className='ka-form';
+ const initialDate='2026-12-29';
+ const date=kaFieldInput(kaDate('omega_start','Importar facturas desde'),{omega_start:initialDate});
+ const start=date.querySelector('input');start.max=addDays(todayISO(),1);
+ const mode=kaFieldInput(kaChoice('omega_account','Cómo identificar la cuenta',{verified:'Cuenta confirmada por comprobante',bank:'Banco por defecto, solo pagos confirmados'}),{omega_account:'verified'});
+ const account=mode.querySelector('select');
+ const create=kaEl('button','Generar clave de conexión');create.type='submit';create.className='btn btn-primary';
+ const disable=kaButton('Desactivar conexión',async()=>{if(!isOwner()||!confirm('¿Desactivar la conexión? Los registros anteriores se conservarán.'))return;disable.disabled=true;try{const {error}=await sb.rpc('kodex_omega_configure_v6',{p_action:'disable',p_start_date:null,p_account_mode:null});if(error)throw error;secretBox.replaceChildren();secretBox.classList.add('hidden');await load();toast('Conexión revocada.');}catch(e){toast(dbError(e,'No se pudo revocar la conexión.'),true);}finally{disable.disabled=false;}});
+ const actions=kaEl('div');actions.className='ka-form-actions';actions.append(disable,create);
+ form.append(date,mode,kaP('La clave permite a Muse enviar únicamente facturas, pagos confirmados y recepciones de Omega. No concede acceso a ventas, vendedores ni lectura de tu base. Generar otra clave revoca la anterior.'),actions);details.append(form);section.append(details);
+ const secretBox=kaEl('div');secretBox.className='ka-omega-secret hidden';section.append(secretBox);
+ const log=kaEl('div');log.className='ka-omega-log';section.append(log);
+ let active=false;
+ const refresh=kaButton('Actualizar estado',()=>load());section.append(refresh);
+ async function load(){
+  if(!isOwner())return;
+  try{
+   const result=await sb.rpc('kodex_omega_status_v6');if(result.error)throw result.error;
+   const data=result.data||{};active=Boolean(data.enabled);
+   status.replaceChildren(kaEl('strong',active?'Conexión activa':'Conexión desactivada'),kaP(active?'Importación desde '+fmtDMY(data.start_date)+' · '+(data.account_mode==='bank'?'Banco por defecto para pagos confirmados':'Cuenta verificada por comprobante'):'Genera una clave cuando Muse esté listo para conectarse.'));
+   start.value=data.start_date||initialDate;account.value=data.account_mode||'verified';create.textContent=active?'Renovar clave de conexión':'Generar clave de conexión';disable.disabled=!active;
+   const recent=data.recent||[];
+   log.replaceChildren(kaHeading('Últimas facturas de Muse'));
+   if(recent.length)log.append(kaTable(['Factura','Fecha','Total','Pago confirmado','Recepción','Estado'],recent.map(r=>[r.invoice_number,fmtDMY(r.purchase_date),kaM(r.total_dop),kaM(r.paid_dop),r.receipt_date?fmtDMY(r.receipt_date):'Pendiente',r.last_note||'Sincronizada'])));
+   else log.append(kaP('Todavía no hay facturas sincronizadas.'));
+  }catch(e){status.replaceChildren(kaP('La conexión no está disponible. Verifica que la migración V6 esté aplicada.'));create.disabled=true;disable.disabled=true;}
+ }
+ form.onsubmit=async e=>{e.preventDefault();if(!isOwner()||create.disabled)return;if(active&&!confirm('¿Renovar la clave? Muse deberá usar la nueva.'))return;
+  if(start.value<todayISO()&&!confirm('Esta fecha incluye facturas anteriores. Muse deberá comprobar que no estén registradas o contadas. ¿Continuar?'))return;
+  create.disabled=true;secretBox.replaceChildren();secretBox.classList.add('hidden');
+  try{
+   const {data,error}=await sb.rpc('kodex_omega_configure_v6',{p_action:'rotate',p_start_date:start.value,p_account_mode:account.value});if(error)throw error;
+   if(!data?.api_key)throw Error('No se recibió una clave');
+   const key=kaEl('input');key.type='password';key.readOnly=true;key.autocomplete='off';key.value=data.api_key;key.setAttribute('aria-label','Clave privada de Muse');
+   const reveal=kaButton('Mostrar',()=>{key.type=key.type==='password'?'text':'password';reveal.textContent=key.type==='password'?'Mostrar':'Ocultar';});
+   const copy=kaButton('Copiar clave',async()=>{try{await navigator.clipboard.writeText(key.value);toast('Clave copiada. Compártela solo en la configuración privada de Muse.');}catch{toast('No se pudo copiar; muéstrala y selecciónala manualmente.',true);}});
+   const hide=kaButton('Cerrar clave',()=>{key.value='';secretBox.replaceChildren();secretBox.classList.add('hidden');});
+   secretBox.append(kaHeading('Clave privada — se muestra una sola vez'),kaP('Configúrala en Muse, no en un repositorio ni en un chat público.'),key,reveal,copy,hide);
+   secretBox.classList.remove('hidden');await load();
+  }catch(e){toast(dbError(e,'No se pudo generar la clave.'),true);}finally{create.disabled=false;}
+ };
+ load();return section;
 }
