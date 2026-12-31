@@ -19,17 +19,13 @@ const KA_CONFIG={
  goals:{title:'Metas mensuales',fields:[kaField('month','Mes','month'),kaChoice('metric','Indicador',{sales:'Ventas',net:'Resultado neto estimado',capital_growth:'Crecimiento de capital',withdrawals_max:'Límite de retiros'}),kaMoney('target','Meta RD$')]},
  documents:{title:'Documentos comerciales internos',help:'Cotizaciones, comprobantes internos y registro de devoluciones. No son NCF/e-CF ni alteran las ventas, comisiones, inventario o contabilidad existente.',fields:[kaDate('document_date','Fecha'),kaChoice('kind','Tipo',{quote:'Cotización',internal_invoice:'Comprobante interno NO FISCAL',return:'Registro de devolución',internal_credit:'Crédito interno NO FISCAL'}),kaField('reference','Número de documento'),kaLink('customer_id','Cliente','customers'),kaRef,kaInt('quantity','Cantidad',{min:1}),kaMoney('unit_price','Precio unitario RD$'),kaChoice('status','Estado',{draft:'Borrador',issued:'Emitido',cancelled:'Anulado'}),kaNote]}
 };
-const KA_TABS={overview:'Resumen ejecutivo',finance:'Resumen financiero',movements:'Movimientos',cashflow:'Flujo de caja',closings:'Cierres de capital',budget:'Presupuesto personal',accounting:'Contabilidad',inventory:'Inventario',suppliers:'Proveedores',purchases:'Compras',customers:'Clientes',warranties:'Garantías',documents:'Documentos',campaigns:'Marketing',pricing:'Calculadora de precios',competition:'Competencia',sellers:'Vendedores (consulta)',goals:'Metas',assistant:'Asistente',reports:'Reportes',audit:'Auditoría y seguridad'};
+const KA_TABS={overview:'Inicio',dailycash:'Cierre de caja',finance:'Resumen financiero',movements:'Movimientos',cashflow:'Flujo de caja',closings:'Cierres de capital',budget:'Presupuesto personal',accounting:'Contabilidad',inventory:'Inventario',suppliers:'Proveedores',purchases:'Compras',customers:'Clientes',warranties:'Garantías',documents:'Documentos',campaigns:'Marketing',pricing:'Calculadora de precios',competition:'Competencia',sellers:'Vendedores (consulta)',goals:'Metas',assistant:'Asistente',reports:'Reportes',audit:'Auditoría y seguridad'};
 const KA_FINANCE_TABS=new Set(['finance','movements','cashflow','closings','budget']);
-const KA_GROUPS=[
- ['Finanzas',['finance','movements','cashflow','closings','budget','accounting']],
- ['Operaciones',['inventory','suppliers','purchases','customers','warranties','documents']],
- ['Comercial',['campaigns','pricing','competition','sellers']],
- ['Gestión',['goals','assistant','reports','audit']]
-];
-const KA_SUBTITLES={overview:'Indicadores, alertas y decisiones del negocio.',finance:'Resultados del período, capital y retiros.',movements:'Gestiona los movimientos reales de dinero.',cashflow:'Entradas, salidas y diferencias por conciliar.',closings:'Registra los saldos reales del negocio al cierre.',budget:'Define y controla tus retiros personales.',inventory:'Control del inventario físico y necesidades de reposición.',suppliers:'Contactos y condiciones de compra.',purchases:'Órdenes, abonos y cuentas pendientes.',customers:'Seguimiento comercial de clientes.',warranties:'Casos de servicio y seguimiento.',documents:'Documentos comerciales internos, no fiscales.',campaigns:'Inversión y rentabilidad de campañas registradas.',pricing:'Estima precios y ganancias sin alterar las ventas.',competition:'Consulta observaciones de precios del mercado.',sellers:'Solo consulta; las ventas, pagos y comisiones originales se mantienen intactos.',accounting:'Estado de resultados y balance administrativo estimados.',goals:'Define objetivos y revisa su cumplimiento.',assistant:'Identifica prioridades a partir de tus registros.',reports:'Descarga datos administrativos y reportes.',audit:'Consulta los cambios en las tablas administrativas.'};
+const KA_MAIN=['overview','movements','purchases','inventory','dailycash','reports'];
+const KA_GROUPS=[['Administración avanzada',['finance','cashflow','closings','budget','accounting','suppliers','customers','warranties','documents','campaigns','pricing','competition','sellers','goals','assistant','audit']]];
+const KA_SUBTITLES={overview:'Lo esencial para administrar tu negocio.',dailycash:'Compara los saldos reales con el dinero esperado.',finance:'Resultados del período, capital y retiros.',movements:'Gestiona los movimientos reales de dinero.',cashflow:'Entradas, salidas y diferencias por conciliar.',closings:'Registra los saldos reales del negocio al cierre.',budget:'Define y controla tus retiros personales.',inventory:'Control del inventario físico y necesidades de reposición.',suppliers:'Contactos y condiciones de compra.',purchases:'Órdenes, abonos y cuentas pendientes.',customers:'Seguimiento comercial de clientes.',warranties:'Casos de servicio y seguimiento.',documents:'Documentos comerciales internos, no fiscales.',campaigns:'Inversión y rentabilidad de campañas registradas.',pricing:'Estima precios y ganancias sin alterar las ventas.',competition:'Consulta observaciones de precios del mercado.',sellers:'Solo consulta; las ventas, pagos y comisiones originales se mantienen intactos.',accounting:'Estado de resultados y balance administrativo estimados.',goals:'Define objetivos y revisa su cumplimiento.',assistant:'Identifica prioridades a partir de tus registros.',reports:'Descarga datos administrativos y reportes.',audit:'Consulta los cambios en las tablas administrativas.'};
 const KA_TABLES=Object.keys(KA_CONFIG);
-let kaTab='overview', kaData=null, kaEditId=null, kaVersion=0, kaCreateOpen=false, kaSearch='', kaDetailsId=null, kaFilters={}, kaChartMetric='capital';
+let kaTab='overview', kaData=null, kaEditId=null, kaVersion=0, kaCreateOpen=false, kaSearch='', kaDetailsId=null, kaFilters={}, kaChartMetric='capital', kaCashDate='';
 const kaN=x=>Number(x)||0, kaM=x=>fmtMoney(x), kaSum=(a,f)=>a.reduce((s,r)=>s+f(r),0);
 const kaMoneyField=k=>/cost|price|spend|revenue|margin|paid|extras|target/.test(k);
 const kaMonth=()=> $('ka-month').value;
@@ -38,7 +34,7 @@ const kaAge=d=>Math.floor((Date.parse(todayISO())-Date.parse(d))/86400000);
 const kaDue=r=>Math.max(0,r.quantity*kaN(r.unit_cost)+kaN(r.extras)-kaN(r.paid));
 const kaStatus=(msg,err=false)=>{$('ka-status').textContent=msg;$('ka-status').classList.toggle('error',err);};
 function kaReset(){
- kaSetCollapsed(true);kaCloseEditor();kaVersion++;kaData=null;kaEditId=null;kaTab='overview';kaCreateOpen=false;kaDetailsId=null;kaSearch='';kaFilters={};kaChartMetric='capital';
+ kaSetCollapsed(true);kaCloseEditor();kaVersion++;kaData=null;kaEditId=null;kaTab='overview';kaCreateOpen=false;kaDetailsId=null;kaSearch='';kaFilters={};kaChartMetric='capital';kaCashDate='';
  if($('ka-panel')){$('ka-content').replaceChildren();$('ka-status').textContent='';$('ka-month').value='';$('ka-panel').classList.remove('hidden');$('fc-pages').classList.add('hidden');}
 }
 function kaUpdateNav(){
@@ -46,6 +42,7 @@ function kaUpdateNav(){
  $('ka-title').textContent=KA_TABS[kaTab];$('ka-subtitle').textContent=KA_SUBTITLES[kaTab]||'';$('ka-breadcrumb').textContent=group?'Administración / '+group[0]:'Administración';
  $('ka-tabs').querySelectorAll('[data-tab]').forEach(b=>{const active=b.dataset.tab===kaTab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  $('ka-tabs').querySelectorAll('details').forEach(d=>d.open=!!d.querySelector('[data-tab="'+kaTab+'"]'));
+ kaRenderGuide();
 }
 function kaRefreshActive(){
  if(!isOwner())return;
@@ -84,11 +81,12 @@ async function kaLoad(){
    fetchAll(()=>sb.from('finance_movements').select('*').gte('movement_date',from).lte('movement_date',end).order('id')),
    fetchAll(()=>sb.from('finance_closings').select('*').lte('closing_date',end).order('closing_date')),
    fetchAll(()=>sb.from('finance_budgets').select('*').eq('month',from).order('month')),
-   (async()=>{const {data,error}=await sb.from('admin_audit').select('id,happened_at,actor,table_name,operation,record_key').order('id',{ascending:false}).limit(1000);if(error)throw error;return data||[];})()
+   (async()=>{const {data,error}=await sb.from('admin_audit').select('id,happened_at,actor,table_name,operation,record_key').order('id',{ascending:false}).limit(1000);if(error)throw error;return data||[];})(),
+   fetchAll(()=>sb.from('admin_cash_closings').select('*').lte('closing_date',end).order('closing_date'))
   ]);
   if(version!==kaVersion||!isOwner()||profile.id!==owner||month!==kaMonth())return;
   kaData=Object.fromEntries(KA_TABLES.map((k,i)=>[k,all[i]]));
-  Object.assign(kaData,{sales:all[KA_TABLES.length],ads:all[KA_TABLES.length+1],movements:all[KA_TABLES.length+2],closings:all[KA_TABLES.length+3],budgets:all[KA_TABLES.length+4],audit:all[KA_TABLES.length+5],from,end});
+  Object.assign(kaData,{sales:all[KA_TABLES.length],ads:all[KA_TABLES.length+1],movements:all[KA_TABLES.length+2],closings:all[KA_TABLES.length+3],budgets:all[KA_TABLES.length+4],audit:all[KA_TABLES.length+5],cash_closings:all[KA_TABLES.length+6],from,end});
   kaStatus('');kaRender();
  }catch(e){if(version===kaVersion&&isOwner()){console.error(e);kaStatus('No se pudo cargar. Verifica ambas migraciones SQL y conexión.',true);}}
 }
@@ -161,7 +159,6 @@ function kaGoButton(label,target,sub,after){const b=kaEl('button');b.type='butto
 function kaRenderCrud(root,key){
  const c=KA_CONFIG[key],rows=kaData[key],editing=rows.find(r=>r.id===kaEditId);
  const stats=kaModuleStats(key,rows);if(stats.length)root.append(kaStats(stats));
- if(key==='purchases')root.append(kaOmegaPanel());
  const card=kaPanel(),head=kaEl('div');head.className='ka-section-head';
  const heading=kaEl('div');heading.append(kaHeading('Registros'),kaP(c.help||c.title));
  const add=kaEl('button','+ '+KA_NEW[key]);add.type='button';add.className='btn btn-primary';add.onclick=()=>{kaEditId=null;kaCreateOpen=true;kaDetailsId=null;kaRender();};head.append(heading,add);card.append(head);
@@ -203,7 +200,7 @@ function kaRenderCrud(root,key){
  }
  if(key==='purchases'){
   const group=new Map();rows.filter(r=>r.status!=='cancelled').forEach(r=>{const name=kaData.suppliers.find(s=>s.id===r.supplier_id)?.name||'Sin proveedor',k=r.product_ref+' / '+name,g=group.get(k)||{cost:0,qty:0};g.cost+=r.quantity*kaN(r.unit_cost)+kaN(r.extras);g.qty+=r.quantity;group.set(k,g);});
-  root.append(kaHeading('Comparación de costos por proveedor'),kaTable(['Referencia / proveedor','Costo promedio con extras'],[...group].map(([k,v])=>[k,kaM(v.cost/v.qty)])));
+  const extra=kaEl('details');extra.className='card ka-section ka-advanced-details';extra.append(kaEl('summary','Opciones avanzadas de compras'),kaHeading('Comparación de costos por proveedor'),kaTable(['Referencia / proveedor','Costo promedio con extras'],[...group].map(([k,v])=>[k,kaM(v.cost/v.qty)])));const omega=kaEl('div');extra.append(omega);extra.ontoggle=()=>{if(extra.open&&!omega.children.length)omega.append(kaOmegaPanel());};root.append(extra);
  }
  if(key==='competition'){
   const latest=new Map();rows.filter(r=>r.observed_date<=todayISO()).sort((a,b)=>a.observed_date.localeCompare(b.observed_date)||String(a.created_at).localeCompare(String(b.created_at))).forEach(r=>latest.set(r.product_ref+'|'+r.competitor+'|'+r.channel,r));
@@ -229,17 +226,14 @@ function kaAlerts(){
  return alerts;
 }
 function kaOverview(root){
- const t=kaTotals(),d=kaData,inv=kaSum(d.inventory,r=>r.quantity*kaN(r.unit_cost));
- const pending=kaSum(d.purchases.filter(r=>['ordered','received'].includes(r.status)),kaDue);
- const primary=kaStats([['Capital observado',t.latest?kaM(fcCapital(t.latest)):'—',t.latest?fmtDMY(t.latest.closing_date):'Falta registrar un cierre'],['Resultado neto estimado',kaM(t.net),t.pending?'Costos pendientes':'Después de publicidad y gastos',t.net<0?'red':'green'],['Ventas del período',kaM(t.sales),'Lectura de ventas existentes'],['Banco + efectivo',t.latest?kaM(kaN(t.latest.bank_dop)+kaN(t.latest.cash_dop)):'—','Último cierre registrado']]);primary.classList.add('ka-primary-stats');root.append(primary);
- const secondary=kaStats([['Retiros personales',kaM(t.withdrawals)],['Inventario contado',kaM(inv),'Conteo físico'],['Compras pendientes',kaM(pending)],['Variación de capital',t.growth===null?'—':kaM(t.growth),'Requiere cierres exactos']]);secondary.classList.add('ka-secondary-stats');root.append(secondary,kaChartPanel(d));
- const lower=kaEl('div');lower.className='ka-overview-grid';
- const tasks=kaPanel('Acciones rápidas');const quick=kaEl('div');quick.className='ka-quick-links';
- quick.append(kaGoButton('Registrar movimiento','movements','Gastos, cobros y pagos',()=>fcToggleMovement(true)),kaGoButton('Cerrar capital','closings','Actualizar saldos reales',()=>fcToggleClose(true)),kaGoButton('Inventario','inventory','Conteo y reposición'),kaGoButton('Compras','purchases','Órdenes y abonos'));tasks.append(quick);
- const alerts=kaPanel('Por revisar'),items=kaAlerts();if(items.length){const ul=kaEl('ul');ul.className='ka-alert-list';items.forEach(m=>{const li=kaEl('li',m);if(/negativ|vencid|superior|por encima/i.test(m))li.className='ka-alert-critical';ul.append(li);});alerts.append(ul);}else{const empty=kaEl('div','No hay alertas según los registros disponibles.');empty.className='ka-empty';alerts.append(empty);}
- if(!t.latest){alerts.append(kaP('Registra un cierre para conocer tu capital real.'),kaButton('Ir a cierres',()=>kaSelectTab('closings')));}
- lower.append(tasks,alerts);root.append(lower);
- const history=kaPanel('Últimos cierres de capital');history.append(kaTable(['Fecha','Capital'],d.closings.slice().reverse().slice(0,5).map(c=>[fmtDMY(c.closing_date),kaM(fcCapital(c))])),kaButton('Ver todos los cierres',()=>kaSelectTab('closings')));root.append(history);
+ const t=kaTotals(),d=kaData,inv=kaSum(d.inventory,r=>r.quantity*kaN(r.unit_cost)),pending=kaSum(d.purchases.filter(r=>['ordered','received'].includes(r.status)),kaDue);
+ const latestDaily=(d.cash_closings||[]).at(-1),last=latestDaily&&(!t.latest||latestDaily.closing_date>=t.latest.closing_date)?latestDaily:t.latest;
+ const primary=kaStats([['Banco + efectivo',last?kaM(kaN(last.bank_dop)+kaN(last.cash_dop)):'—',last?'Saldo real al '+fmtDMY(last.closing_date):'Registra un cierre de caja'],['Ganancia estimada',kaM(t.net),t.pending?'Hay costos de venta pendientes':'Después de publicidad y gastos',t.net<0?'red':'green'],['Inventario al costo',kaM(inv),'Según el último conteo y compras recibidas'],['Compras por pagar',kaM(pending),'Según pagos confirmados']]);primary.classList.add('ka-primary-stats');root.append(primary);
+ const daily=kaPanel('Tu rutina de trabajo','Registra solo lo que falta; las compras pagadas y recibidas ya generan movimientos e inventario.');
+ const quick=kaEl('div');quick.className='ka-daily-links';
+ quick.append(kaGoButton('Registrar dinero','movements','Cobros, gastos y retiros que aún no estén registrados',()=>fcToggleMovement(true)),kaGoButton('Revisar compras','purchases','Muse registra cada factura una sola vez'),kaGoButton('Revisar inventario','inventory','Comprueba cantidades físicas'),kaGoButton('Cerrar caja','dailycash','Al terminar el día, compara banco y efectivo'));daily.append(quick);root.append(daily);
+ const items=kaAlerts();if(items.length){const alerts=kaPanel('Por revisar');const ul=kaEl('ul');ul.className='ka-alert-list';items.forEach(m=>ul.append(kaEl('li',m)));alerts.append(ul);root.append(alerts);}
+ const more=kaEl('details');more.className='card ka-section ka-advanced-details';more.append(kaEl('summary','Ver más indicadores del negocio'),kaStats([['Capital observado',t.latest?kaM(fcCapital(t.latest)):'—',t.latest?fmtDMY(t.latest.closing_date):'Registra un cierre de capital'],['Ventas del mes',kaM(t.sales),'Solo consulta'],['Retiros personales',kaM(t.withdrawals)],['Variación de capital',t.growth===null?'—':kaM(t.growth),'Requiere cierres de capital exactos']]),kaChartPanel(d),kaButton('Ver reportes',()=>kaSelectTab('reports')),kaButton('Cierres de capital',()=>kaSelectTab('closings')));root.append(more);
 }
 function kaPrice(root){
  root.append(kaHeading('Calculadora de precios y rentabilidad'),kaP('Comisiones del 50% sobre margen comercial cuando aplique. Publicidad y otros costos se asignan como estimación; no altera precios ni ventas.'));
@@ -268,9 +262,11 @@ function kaAssistant(root){
 function kaDownload(name,content,type){const u=URL.createObjectURL(new Blob([content],{type})),a=kaEl('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);}
 function kaCsv(rows){if(!rows.length)return '';const keys=Object.keys(rows[0]),cell=v=>{let s=String(v??'');if(/^[\s]*[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return [keys.map(cell).join(','),...rows.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\r\n');}
 function kaReports(root){
- root.append(kaHeading('Reportes y exportación'),kaP('Los archivos pueden contener información privada. Guárdalos en un lugar seguro. CSV compatible con Excel; imprimir permite guardar PDF. La copia JSON incluye módulos administrativos y movimientos/cierres hasta el período consultado, no es un respaldo completo de Supabase.'));
- const choose=kaEl('select');[...KA_TABLES,'movements','closings','budgets'].forEach(k=>{const o=kaEl('option',KA_CONFIG[k]?.title||k);o.value=k;choose.append(o);});
- root.append(choose,kaButton('Descargar CSV',()=>{if(isOwner())kaDownload('kodex-'+choose.value+'.csv','\ufeff'+kaCsv(kaData[choose.value]),'text/csv;charset=utf-8');}),kaButton('Exportar copia JSON',()=>{if(!isOwner()||!confirm('La copia contiene datos privados. ¿Descargar?'))return;const data=Object.fromEntries([...KA_TABLES,'movements','closings','budgets'].map(k=>[k,kaData[k]]));kaDownload('kodex-admin-'+kaMonth()+'.json',JSON.stringify({month:kaMonth(),exported_at:new Date().toISOString(),data},null,2),'application/json');}),kaButton('Imprimir reporte / PDF',()=>{if(!isOwner())return;kaSelectTab('accounting');window.print();}));
+ const t=kaTotals(),d=kaData;
+ root.append(kaHeading('Resultados del período'),kaStats([['Ventas',kaM(t.sales),'Solo consulta'],['Ganancia estimada',kaM(t.net),t.pending?'Costos pendientes':'Después de gastos y publicidad'],['Publicidad registrada',kaM(t.ad)],['Retiros personales',kaM(t.withdrawals)],['Otros gastos operativos',kaM(t.expenses)],['Resultado retenido estimado',kaM(t.retained)],['Capital observado',t.latest?kaM(fcCapital(t.latest)):'—',t.latest?fmtDMY(t.latest.closing_date):'Sin cierre de capital'],['Variación de capital',t.growth===null?'—':kaM(t.growth),'Requiere cierres de capital del período']]),kaChartPanel(d));
+ root.append(kaButton('Ver detalle contable',()=>kaSelectTab('accounting')),kaButton('Ver cierres diarios',()=>kaSelectTab('dailycash')),kaHeading('Exportación'),kaP('Descarga registros para Excel o PDF. Los archivos contienen información privada. La copia JSON administrativa no es un respaldo completo de Supabase.'));
+ const choose=kaEl('select');[...KA_TABLES,'movements','closings','budgets','cash_closings'].forEach(k=>{const o=kaEl('option',KA_CONFIG[k]?.title||({movements:'Movimientos',closings:'Cierres de capital',budgets:'Presupuesto',cash_closings:'Cierres diarios de caja'}[k]||k));o.value=k;choose.append(o);});
+ root.append(choose,kaButton('Descargar CSV',()=>{if(isOwner())kaDownload('kodex-'+choose.value+'.csv','\ufeff'+kaCsv((kaData[choose.value]||[]).map(row=>choose.value==='cash_closings'?{fecha:row.closing_date,banco_real:row.bank_dop,efectivo_real:row.cash_dop,banco_esperado:row.snapshot?.accounts?.bank?.expected,efectivo_esperado:row.snapshot?.accounts?.cash?.expected,nota:row.note}:row)),'text/csv;charset=utf-8');}),kaButton('Exportar copia JSON',()=>{if(!isOwner()||!confirm('La copia contiene datos privados. ¿Descargar?'))return;const data=Object.fromEntries([...KA_TABLES,'movements','closings','budgets','cash_closings'].map(k=>[k,kaData[k]]));kaDownload('kodex-admin-'+kaMonth()+'.json',JSON.stringify({month:kaMonth(),exported_at:new Date().toISOString(),data},null,2),'application/json');}),kaButton('Imprimir reporte / PDF',()=>{if(!isOwner())return;kaSelectTab('accounting');window.print();}));
 }
 function kaAudit(root){
  root.append(kaHeading('Auditoría y seguridad'),kaP('Últimos 1,000 cambios: registro automático de altas, cambios y eliminaciones en tablas nuevas. Acceso exclusivo del propietario mediante RLS. No se agrega auditoría ni se alteran permisos en ventas históricas.'));
@@ -281,14 +277,15 @@ function kaRender(){
  const root=$('ka-content');kaCloseEditor();root.replaceChildren();
  if(KA_CONFIG[kaTab])kaRenderCrud(root,kaTab);
  else if(kaTab==='overview')kaOverview(root);
+ else if(kaTab==='dailycash')kaDailyCash(root);
  else{const panel=kaPanel();({pricing:kaPrice,sellers:kaSellers,accounting:kaAccounting,assistant:kaAssistant,reports:kaReports,audit:kaAudit}[kaTab]||kaOverview)(panel);root.append(panel);}
 }
 function kaBind(){
  const menu=$('ka-tabs');menu.replaceChildren();
- const icons={overview:'▦',finance:'◈',movements:'⇄',cashflow:'↗',closings:'▣',budget:'◷',accounting:'▤',inventory:'▧',suppliers:'⊞',purchases:'▰',customers:'◎',warranties:'✓',documents:'▤',campaigns:'◉',pricing:'≋',competition:'↔',sellers:'♙',goals:'◈',assistant:'✦',reports:'▥',audit:'⊙'};
+ const icons={overview:'▦',dailycash:'▣',finance:'◈',movements:'⇄',cashflow:'↗',closings:'▣',budget:'◷',accounting:'▤',inventory:'▧',suppliers:'⊞',purchases:'▰',customers:'◎',warranties:'✓',documents:'▤',campaigns:'◉',pricing:'≋',competition:'↔',sellers:'♙',goals:'◈',assistant:'✦',reports:'▥',audit:'⊙'};
  const navButton=key=>{const b=kaEl('button');const icon=kaEl('span',icons[key]);icon.className='ka-nav-icon';icon.setAttribute('aria-hidden','true');const label=kaEl('span',KA_TABS[key]);label.className='ka-nav-label';b.append(icon,label);b.title=KA_TABS[key];b.setAttribute('aria-label',KA_TABS[key]);b.type='button';b.className='ka-nav-link';b.dataset.tab=key;b.onclick=()=>kaSelectTab(key);return b;};
- menu.append(navButton('overview'));
- KA_GROUPS.forEach(([label,items])=>{const group=kaEl('details'),summary=kaEl('summary'),list=kaEl('div');const icon=kaEl('span',({Finanzas:'◈',Operaciones:'▧',Comercial:'◉',Gestión:'▥'})[label]);icon.className='ka-nav-icon';icon.setAttribute('aria-hidden','true');const caption=kaEl('span',label);caption.className='ka-nav-label';summary.append(icon,caption);summary.title=label;summary.setAttribute('aria-label',label);list.className='ka-group-links';group.append(summary,list);items.forEach(k=>list.append(navButton(k)));menu.append(group);});
+ KA_MAIN.forEach(k=>menu.append(navButton(k)));
+ KA_GROUPS.forEach(([label,items])=>{const group=kaEl('details'),summary=kaEl('summary'),list=kaEl('div');const icon=kaEl('span','⚙');icon.className='ka-nav-icon';icon.setAttribute('aria-hidden','true');const caption=kaEl('span',label);caption.className='ka-nav-label';summary.append(icon,caption);summary.title=label;summary.setAttribute('aria-label',label);list.className='ka-group-links';group.append(summary,list);items.forEach(k=>list.append(navButton(k)));menu.append(group);});
  $('ka-collapse').onclick=()=>{kaSetCollapsed(true);$('nav-capital').focus();};
  // Observe only the administrative screen; legacy navigation listeners remain unchanged.
  if(typeof MutationObserver!=='undefined'){new MutationObserver(()=>{if($('fc-view').classList.contains('hidden'))kaSetCollapsed(true);}).observe($('fc-view'),{attributes:true,attributeFilter:['class']});}
@@ -483,4 +480,61 @@ function kaOmegaPanel(){
   }catch(e){toast(dbError(e,'No se pudo generar la clave.'),true);}finally{create.disabled=false;}
  };
  load();return section;
+}
+
+/* V7: simplified daily workflow and independent cash reconciliation. */
+const KA_GUIDE={
+ overview:['Este es tu resumen: los importes provienen de los demás módulos. El banco y efectivo muestran el último saldo real registrado.', 'Durante el día, revisa compras, movimientos y existencias. Al terminar, entra a Cierre de caja.'],
+ movements:['Aquí va el dinero que realmente entra o sale. Selecciona el tipo, la cuenta y el importe.','Las compras pagadas ya crean su salida. No repitas publicidad, comisiones ni pagos. Una venta no es un cobro: registra el dinero cuando lo recibas.'],
+ purchases:['Muse registra cada factura en Compras con el código del producto, cantidad, costo, pago y recepción.','El sistema genera la salida de banco/efectivo al registrar el pago y suma las unidades al recibirlas. No registres esos datos de nuevo en Movimientos o Inventario.'],
+ inventory:['Muestra las unidades contadas y las compras recibidas, valoradas al costo.','Revisa el conteo físico cuando sea necesario. Las ventas originales aún no descuentan unidades de este inventario administrativo.'],
+ dailycash:['Al terminar el día, escribe el saldo real de banco (solo dinero del negocio) y efectivo.','El sistema compara con el último cierre y los movimientos reales registrados. Si falta un cobro o un gasto, regístralo antes de guardar. El cierre no mueve dinero ni modifica ventas.'],
+ reports:['Consulta resultados estimados, capital observado y descarga registros.','Una ganancia estimada depende de los costos y gastos registrados. Los cierres de caja solo miden banco y efectivo; el capital completo requiere activos y deudas.']
+};
+function kaRenderGuide(){
+ const root=$('ka-guide');if(!root)return;const lines=KA_GUIDE[kaTab];root.replaceChildren();root.classList.toggle('hidden',!lines);
+ if(!lines)return;
+ const detail=kaEl('details');detail.className='ka-help-details';detail.append(kaEl('summary','¿Cómo uso esta sección?'));lines.forEach(x=>detail.append(kaP(x)));root.append(detail);
+}
+function kaCashDiff(real,expected){return expected==null?null:Math.round((Number(real)-Number(expected))*100)/100;}
+function kaCashValue(n){return n==null?'—':kaM(Number(n));}
+function kaDailyCash(root){
+ const d=kaData,history=(d.cash_closings||[]).slice().reverse();
+ const date=kaEl('input');date.type='date';date.required=true;date.min=d.from;date.max=d.end;date.value=kaCashDate>=d.from&&kaCashDate<=d.end?kaCashDate:d.end;kaCashDate=date.value;
+ const card=kaPanel('Cierre diario');const field=kaEl('label');field.className='field ka-cash-date';field.append(kaEl('span','Fecha del cierre'),date);card.append(field);
+ const status=kaEl('p');status.className='muted';status.setAttribute('role','status');card.append(status);
+ const form=kaEl('form');form.className='ka-cash-form';card.append(form);
+ const detail=kaPanel('Historial de cierres diarios','Se conserva el cálculo registrado al cerrar. Si corriges movimientos anteriores, revisa los cierres afectados con Actualizar.');
+ detail.append(kaTable(['Fecha','Banco real','Efectivo real','Diferencia banco','Diferencia efectivo','Acción'],history.filter(r=>r.closing_date>=d.from).map(r=>[fmtDMY(r.closing_date),kaCashValue(r.bank_dop),kaCashValue(r.cash_dop),kaCashValue(kaCashDiff(r.bank_dop,r.snapshot?.accounts?.bank?.expected)),kaCashValue(kaCashDiff(r.cash_dop,r.snapshot?.accounts?.cash?.expected)),kaButton('Ver cierre',()=>{date.value=r.closing_date;load();card.scrollIntoView({block:'start',behavior:'smooth'});})])));
+ root.append(card,detail);let version=0;
+ async function load(){
+  const v=++version,selected=date.value;kaCashDate=selected;form.replaceChildren();status.textContent='Consultando movimientos registrados…';status.classList.remove('error');
+  if(!selected||selected<d.from||selected>d.end){status.textContent='Selecciona una fecha del período.';return;}
+  try{
+   const {data:s,error}=await sb.rpc('kodex_cash_preview_v7',{p_date:selected});if(error)throw error;if(v!==version||kaTab!=='dailycash'||!isOwner()||!card.isConnected)return;
+   const saved=history.find(r=>r.closing_date===selected);
+   const gap=s.base_date&&s.base_date!==addDays(selected,-1);
+   status.textContent=s.base_date?(gap?'Saldo inicial estimado desde el cierre del '+fmtDMY(s.base_date)+', más los movimientos registrados hasta ayer.':'Saldo inicial: cierre del '+fmtDMY(s.base_date)+'.'):'No hay un saldo inicial anterior: guarda el saldo real como punto de partida, sin diferencia calculada.';
+   if(saved){const note=kaP('Ya existe un cierre guardado. Los saldos reales se muestran debajo; la comparación se recalcula con los movimientos actuales.');form.append(note);}
+   const accounts=kaEl('div');accounts.className='ka-cash-accounts';const inputs={};
+   for(const [key,label] of [['bank','Banco'],['cash','Efectivo']]){
+    const a=s.accounts[key],box=kaEl('section');box.className='ka-cash-account';
+    box.append(kaHeading(label),kaTable(['Concepto','RD$'],[['Saldo inicial',kaCashValue(a.opening)],['Entradas del día',kaCashValue(a.inflow)],['Salidas del día',kaCashValue(a.outflow)],['Saldo esperado',kaCashValue(a.expected)]]));
+    if(a.unknown)box.append(kaP('Hay movimientos de tipo desconocido. Revisa antes de conciliar.'));
+    const f=kaEl('label');f.className='field';f.append(kaEl('span','Saldo real de '+label.toLowerCase()+' (RD$)'));const input=kaEl('input');input.type='number';input.step='.01';input.min='0';input.max='999999999999.99';input.required=true;input.inputMode='decimal';input.value=saved?saved[key+'_dop']:'';f.append(input);box.append(f);inputs[key]=input;
+    const diff=kaEl('div');diff.className='ka-cash-difference';diff.setAttribute('aria-live','polite');
+    function update(){const valid=input.value!==''&&input.checkValidity(),n=valid?kaCashDiff(input.value,a.expected):null;diff.textContent=!valid?'Ingresa el saldo real':n===null?'Sin saldo inicial verificable':n===0?'Cuadra con lo registrado':'Diferencia: '+kaM(n);diff.className='ka-cash-difference '+(n===0?'good':n===null?'neutral':'warn');}
+    input.oninput=update;update();box.append(diff);accounts.append(box);
+   }
+   form.append(accounts);
+   const noteField=kaEl('label');noteField.className='field';const note=kaEl('textarea');note.maxLength=300;note.value=saved?.note||'';note.placeholder='Ej. diferencia por conciliar (opcional)';noteField.append(kaEl('span','Nota'),note);form.append(noteField);
+   const help=kaEl('div');help.className='ka-callout';help.append(kaEl('strong','Antes de cerrar'),kaP('Confirma los cobros, gastos y pagos que faltan. No repitas salidas generadas por Compras. Si una diferencia persiste, guárdala para revisarla.'),kaButton('Ir a Movimientos',()=>kaSelectTab('movements')));form.append(help);
+   const save=kaEl('button',saved?'Actualizar cierre':'Guardar cierre');save.type='submit';save.className='btn btn-primary';const actions=kaEl('div');actions.className='ka-form-actions';actions.append(save);form.append(actions);
+   form.onsubmit=async e=>{e.preventDefault();if(!isOwner()||save.disabled||v!==version)return;if(saved&&!confirm('¿Actualizar el cierre de esta fecha? Si hay cierres posteriores, revísalos; conservarán su cálculo anterior.'))return;save.disabled=true;date.disabled=true;
+    try{const {error}=await sb.rpc('kodex_cash_close_v7',{p_date:selected,p_bank:Number(inputs.bank.value),p_cash:Number(inputs.cash.value),p_note:note.value,p_preview:s,p_expected_updated_at:saved?.updated_at||null});if(error)throw error;toast('Cierre de caja guardado.');if(kaTab==='dailycash'&&isOwner())await kaLoad();}
+    catch(e){const message=dbError(e,e.message||'No se pudo guardar el cierre. Actualiza y vuelve a intentar.');status.textContent=message;status.classList.add('error');toast(message,true);}finally{save.disabled=false;date.disabled=false;}
+   };
+  }catch(e){if(v===version&&card.isConnected){status.textContent='No se pudo consultar el cierre. '+(e.message||'Actualiza e inténtalo nuevamente.');status.classList.add('error');}}
+ }
+ date.onchange=load;load();
 }
